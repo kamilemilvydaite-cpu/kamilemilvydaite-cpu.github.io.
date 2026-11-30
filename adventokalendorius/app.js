@@ -728,6 +728,7 @@
     // 1. Priartėjame pro atviras duris
     zoom.forEach((el) => { el.style.transformOrigin = `${doorX}px ${doorY}px`; el.style.transition = "transform 1.4s ease-in"; el.style.transform = "scale(7)"; });
     await sleep(800);
+    const pair = day === 1 && pairStart();      // 1 diena: abu elfai kartu (jei yra jų juostos)
     // 2. Elfas jau stovi prie židinio.
     const reimg = re.querySelector("img"); reimg.src = F[0];
     re.classList.toggle("sheet", !!juosta);
@@ -736,6 +737,7 @@
     const spot = hasVid ? ROOM.vElf : ROOM.elf, k = hasVid ? ROOM.vElfK : ROOM.elfK;
     re.querySelector(".flip").style.transform = `scale(${k})`;
     roomPlace(re, spot.x, spot.y);
+    if (pair) pairPlace(spot);
     room.classList.toggle("video", hasVid);
     rc.hidden = hasVid; rc.classList.add("sitting"); roomPlace(rc, ROOM.catSeat.x, ROOM.catSeat.y);
     if (hasVid) { v1.currentTime = 0; v2.currentTime = ROOM.clip2From; v1.hidden = false; v2.classList.remove("show"); }
@@ -746,11 +748,14 @@
     $("snow").style.visibility = "hidden";
     // 3. Sniegius ateina ir užšoka ant fotelio (1 klipas baigiasi katinu ant fotelio ir sustoja)
     if (hasVid) await playClip(v1); else await sleep(600);
-    // 4. Elfas pasako užduotį
+    // 4. Elfas pasako užduotį (1 dieną - abu elfai)
+    if (pair) await pairScene(spot);
+    else {
     const text = `${CFG.elfoLabas} ${CFG.uzduotys[day] || ""} ${CFG.elfoAte}`;
     if (juosta) elfShow(base + "kalba", "pirmyn-atgal", 2400, re);
     await say(re, spot.x, spot.y - 171 * k - 30, text, `elfas-${pad(day)}`, juosta ? null : [F[0], F[1]]);
     if (juosta) elfShow(base + "kalba", null, 0, re); else { reimg.src = F[2]; await sleep(1100); reimg.src = F[0]; }
+    }
     await sleep(600);
     // 5. Sniegius nušoka ir išeina; dar jam einant išskrendame į kaimelį
     if (hasVid) {
@@ -762,8 +767,72 @@
     room.classList.remove("in"); $("snow").style.visibility = "";
     zoom.forEach((el) => { el.style.transition = "transform 1.3s ease-out"; el.style.transform = ""; });
     await sleep(1400);
-    room.hidden = true; re.classList.remove("out");
+    room.hidden = true; re.classList.remove("out"); pairEnd();
     if (hasVid) { v1.pause(); v2.pause(); }
+  }
+  /* 1 diena: abu elfai iš vieno Flow klipo. Juostos (lentelės po 10 kadrų, 12 kadrų/s):
+     elfai-stovi (kol kalba, pirmyn-atgal), elfai-apsikabina (vieną kartą), elfai-moja (kol sako „Ate“).
+     Kraunamos tik atidarius 1 namelį. */
+  const PAIR = {"stovi": {"n": 17, "cols": 10, "rows": 2}, "apsikabina": {"n": 39, "cols": 10, "rows": 4}, "moja": {"n": 55, "cols": 10, "rows": 6}, "fw": 521, "fh": 396};
+  const PAIR_H = 400, PAIR_FPS = 12;
+  let pairEl = null, pairTimer = null, pairImgs = null;
+  function pairPreload() {
+    if (pairImgs) return pairImgs;
+    pairImgs = Promise.all(["stovi", "apsikabina", "moja"].map((n) => new Promise((res) => {
+      const im = new Image(); im.onload = () => res(true); im.onerror = () => res(false); im.src = `assets/img/elfai-${n}.webp`;
+    }))).then((r) => r.every(Boolean));
+    return pairImgs;
+  }
+  function pairStart() {
+    if (!pairEl) {
+      pairEl = document.createElement("div"); pairEl.id = "rpair";
+      pairEl.style.height = PAIR_H + "px"; pairEl.style.width = Math.round(PAIR_H * PAIR.fw / PAIR.fh) + "px";
+      $("room").appendChild(pairEl);
+    }
+    pairPreload();
+    $("relf").style.visibility = "hidden";
+    pairEl.style.visibility = "hidden";           // parodomas, kai pairPlace nustato vietą
+    pairShow("stovi", "pirmyn-atgal");
+    return true;
+  }
+  // Rodo juostą: "kartoti", "pirmyn-atgal" arba "kartą" (grąžina pažadą, kuris baigiasi paskutiniu kadru)
+  function pairShow(name, mode) {
+    clearInterval(pairTimer);
+    const P = PAIR[name]; let k = 0, dir = 1;
+    pairEl.style.backgroundImage = `url("assets/img/elfai-${name}.webp")`;
+    pairEl.style.backgroundSize = `${P.cols * 100}% ${P.rows * 100}%`;
+    const draw = () => { pairEl.style.backgroundPosition = `${(k % P.cols) / (P.cols - 1) * 100}% ${P.rows > 1 ? Math.floor(k / P.cols) / (P.rows - 1) * 100 : 0}%`; };
+    draw();
+    return new Promise((res) => {
+      pairTimer = setInterval(() => {
+        if (mode === "kartą") { if (k >= P.n - 1) { clearInterval(pairTimer); res(); return; } k++; }
+        else if (mode === "pirmyn-atgal") { if (k + dir < 0 || k + dir >= P.n) dir = -dir; k += dir; }
+        else k = (k + 1) % P.n;
+        draw();
+      }, 1000 / PAIR_FPS);
+    });
+  }
+  function pairPlace(spot) {                       // elfai stovi ten, kur kitomis dienomis stovi vienas elfas
+    pairEl.style.left = (spot.x - 30 - PAIR_H * PAIR.fw / PAIR.fh / 2) + "px";   // kambarys dar paslėptas, todėl plotis iš proporcijų
+    pairEl.style.top = (spot.y - PAIR_H) + "px";
+    pairEl.style.visibility = "";
+  }
+  async function pairScene(spot) {
+    await pairPreload();
+    const x = spot.x, y = spot.y - PAIR_H - 30;
+    pairShow("stovi", "pirmyn-atgal");
+    await say(pairEl, x, y, "Labas! Aš elfas.", "elfas-01-a");
+    await say(pairEl, x, y, "Sveiki, vaikai! Aš elfytė, ir kartu su jumis lauksime Kalėdų!", "elfas-01-b");
+    await say(pairEl, x, y, "Šiandienos užduotėlė: apsikabinkite tris draugus!", "elfas-01-c");
+    await pairShow("apsikabina", "kartą");
+    pairShow("moja", "kartoti");
+    await say(pairEl, x, y, "Ate!", "elfas-01-ate-b");
+    await say(pairEl, x, y, "Ate!", "elfas-01-ate-m");
+    await sleep(1500);
+  }
+  function pairEnd() {
+    if (!pairEl) return;
+    clearInterval(pairTimer); pairEl.style.backgroundImage = ""; $("relf").style.visibility = "";
   }
   // Groja klipą su garsu (jei naršyklė neleidžia, be garso). early: kiek sekundžių prieš galą baigti laukti; until: ties kuria sekunde sustoti.
   function playClip(v, early = 0, until = 0) {

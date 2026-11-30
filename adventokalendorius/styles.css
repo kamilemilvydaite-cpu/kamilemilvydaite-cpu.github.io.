@@ -292,3 +292,6 @@ html, body {
   background: linear-gradient(to bottom, rgba(40,45,95,.3) 0%, rgba(40,45,95,0) 22%, rgba(40,45,95,0) 72%, rgba(40,45,95,.32) 100%);
 }
 .inroom #ext { opacity: 0; }
+
+/* 1 dienos elfų pora namelio viduje (juostas ir kadrus valdo app.js) */
+#rpair { position: absolute; background-repeat: no-repeat; pointer-events: none; z-index: 6; }
