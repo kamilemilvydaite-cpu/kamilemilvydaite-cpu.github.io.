@@ -749,6 +749,7 @@
     $("snow").style.visibility = "hidden";
     // 3. Sniegius ateina ir užšoka ant fotelio (1 klipas baigiasi katinu ant fotelio ir sustoja)
     if (hasVid) await playClip(v1); else await sleep(600);
+    if (hunt) huntEl.classList.add("show");     // daiktai atsiranda, kai Sniegius jau sėdi fotelyje
     // 4. Elfas pasako užduotį (1 dieną - abu elfai)
     if (pair) await pairScene(spot);
     else {
@@ -805,7 +806,7 @@
   function huntStart(room) {
     huntEnd();
     huntEl = document.createElement("div"); huntEl.id = "hunt";
-    huntEl.innerHTML = `<div class="hcount" hidden>⭐ <b>0</b> / ${HUNT.length}</div><button class="hend" hidden>Baigti</button>`;
+    huntEl.innerHTML = `<div class="hcount" hidden>⭐ <b>0</b> / ${HUNT.length}</div><button class="hend" hidden>Baigti</button><button class="hhelp" hidden>✨ Pagalba</button>`;
     huntLeft = HUNT.length;
     HUNT.forEach((p, i) => {
       const it = document.createElement("div"); it.className = "hitem";
@@ -815,6 +816,7 @@
       it.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); huntFound(it); });
       huntEl.appendChild(it);
     });
+    huntEl.querySelector(".hhelp").addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); huntHint(); });
     huntEl.querySelector(".hend").addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); if (huntDone) huntDone(false); });
     room.appendChild(huntEl);
     return true;
@@ -832,9 +834,18 @@
       huntEl.appendChild(sp); setTimeout(() => sp.remove(), 900);
     }
   }
+  function huntHint() {                         // parodo vieną dar nerastą daiktą: jis sušvyti ir pasipurto
+    if (!huntOn) return;
+    const left = [...huntEl.querySelectorAll(".hitem:not(.found)")];
+    if (!left.length || left.some((it) => it.classList.contains("hint"))) return;
+    const it = left[Math.floor(Math.random() * left.length)];
+    it.classList.add("hint"); sfx("varpelis");
+    huntSparkle(parseFloat(it.style.left), parseFloat(it.style.top), 8, 70);
+    setTimeout(() => it.classList.remove("hint"), 3500);
+  }
   function huntFound(it) {
     if (!huntOn || it.classList.contains("found")) return;
-    it.classList.add("found");
+    it.classList.add("found"); it.classList.remove("hint");
     huntLeft--;
     const found = huntEl.querySelectorAll(".hitem.found").length;
     huntChime(found);
@@ -845,10 +856,10 @@
   }
   async function huntPlay(talk) {
     huntOn = true;
-    huntEl.querySelector(".hcount").hidden = false; huntEl.querySelector(".hend").hidden = false;
+    huntEl.querySelector(".hcount").hidden = false; huntEl.querySelector(".hend").hidden = false; huntEl.querySelector(".hhelp").hidden = false;
     const all = await new Promise((res) => { huntDone = res; if (huntLeft <= 0) res(true); });
     huntDone = null; huntOn = false;
-    huntEl.querySelector(".hend").hidden = true;
+    huntEl.querySelector(".hend").hidden = true; huntEl.querySelector(".hhelp").hidden = true;
     huntEl.querySelectorAll(".hitem").forEach((it) => it.classList.add("gone"));
     if (all) {
       sfx("varpelis");

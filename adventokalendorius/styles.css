@@ -297,7 +297,9 @@ html, body {
 #rpair { position: absolute; background-repeat: no-repeat; pointer-events: none; z-index: 6; }
 
 /* 4 dienos žaidimas „Surask daiktą“ */
-#hunt { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+#hunt { position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity .8s; }
+#hunt.show { opacity: 1; }
+#hunt:not(.show) .hitem { pointer-events: none; }
 #hunt .hitem { position: absolute; transform: translate(-50%, -50%); padding: 14px; pointer-events: auto; cursor: pointer; transition: opacity .4s; }
 #hunt .hitem img { display: block; width: auto; filter: drop-shadow(0 3px 3px rgba(40, 20, 10, .35)); pointer-events: none; }
 #hunt .hitem.found { pointer-events: none; animation: hfound .7s ease-out forwards; }
@@ -311,3 +313,8 @@ html, body {
 #hunt .hend { position: absolute; right: 28px; bottom: 28px; padding: 14px 30px; border: 0; border-radius: 30px; pointer-events: auto;
   background: rgba(40, 25, 15, .72); color: #ffd75e; font: 700 32px "Mountains of Christmas", Georgia, serif; cursor: pointer; }
 #hunt [hidden] { display: none; }
+#hunt .hhelp { position: absolute; left: 28px; bottom: 28px; padding: 14px 30px; border: 0; border-radius: 30px; pointer-events: auto;
+  background: rgba(40, 25, 15, .72); color: #ffd75e; font: 700 36px "Mountains of Christmas", Georgia, serif; cursor: pointer; }
+#hunt .hitem.hint { animation: hhint .7s ease-in-out 5; z-index: 2; }
+#hunt .hitem.hint img { filter: drop-shadow(0 0 10px #fff3b0) drop-shadow(0 0 22px #ffd75e); }
+@keyframes hhint { 0%, 100% { transform: translate(-50%, -50%) scale(1) rotate(0); } 25% { transform: translate(-50%, -50%) scale(1.35) rotate(-8deg); } 75% { transform: translate(-50%, -50%) scale(1.35) rotate(8deg); } }
