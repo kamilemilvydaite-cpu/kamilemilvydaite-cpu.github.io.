@@ -555,7 +555,9 @@
   /* ---------- Diena ---------- */
   const params = new URLSearchParams(location.search);
   let testDay = parseInt(params.get("diena"), 10) || null;
-  const LITE = params.has("lengvas");                 // ?lengvas: lengvesnė versija silpnam įrenginiui
+  // Lengvesnė versija: ?lengvas arba automatiškai Android įrenginiuose (lenta, telefonai), nes jų grafikos atmintis maža.
+  // ?pilnas įjungia visus efektus ir Android įrenginyje.
+  const LITE = params.has("lengvas") || (/Android/i.test(navigator.userAgent) && !params.has("pilnas"));
   if (LITE) document.body.classList.add("lengvas");
   function today() {
     if (testDay) return Math.max(1, Math.min(24, testDay));
@@ -726,7 +728,7 @@
     room.style.backgroundImage = `url("${IMG["namelio-vidus"]}")`;
     roomVideoReady().then((ok) => { if (ok && IMG["namelio-vidus-video"]) room.style.backgroundImage = `url("${IMG["namelio-vidus-video"]}")`; });
     // 1. Priartėjame pro atviras duris
-    zoom.forEach((el) => { el.style.transformOrigin = `${doorX}px ${doorY}px`; el.style.transition = "transform 1.4s ease-in"; el.style.transform = "scale(7)"; });
+    zoom.forEach((el) => { el.style.willChange = "transform"; el.style.transformOrigin = `${doorX}px ${doorY}px`; el.style.transition = "transform 1.4s ease-in"; el.style.transform = "scale(7)"; });
     await sleep(800);
     const pair = day === 1 && pairStart();      // 1 diena: abu elfai kartu (jei yra jų juostos)
     // 2. Elfas jau stovi prie židinio.
@@ -775,6 +777,7 @@
     zoom.forEach((el) => { el.style.transition = "transform 1.3s ease-out"; el.style.transform = ""; });
     await sleep(1400);
     room.hidden = true; re.classList.remove("out"); pairEnd(); huntEnd();
+    zoom.forEach((el) => { el.style.willChange = ""; el.style.transition = ""; });   // atskiri sluoksniai tik priartinimo metu: taupoma grafikos atmintis
     if (hasVid) { v1.pause(); v2.pause(); }
   }
   /* 4 diena: žaidimas „Surask daiktą“. 19 daiktų (assets/img/daiktas-01..19.webp) išdėlioti po kambarį.

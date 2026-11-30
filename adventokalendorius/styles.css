@@ -217,12 +217,14 @@ html, body {
 /* Lengvas režimas (?lengvas): be šešėlių, šviesos dėmių ir filtrų */
 .lengvas .gshadow, .lengvas .pool { display: none !important; }
 .lengvas .shadow { filter: none; }
+.lengvas .house .star { filter: none; text-shadow: 0 0 4px #ffd24a; }
+.lengvas #hunt .hitem img { filter: none; }
+.lengvas .lantern.on .pool { display: block !important; }
 
 /* Namelio vidus (roomScene faile app.js) */
 #room { position: absolute; inset: 0; z-index: 5500; background-size: cover; background-position: center; opacity: 0; transition: opacity .8s; overflow: hidden; }
 #room.in { opacity: 1; }
 #room[hidden] { display: none; }
-#bg, #world { will-change: transform; }
 #room .fire {
   position: absolute; left: 1350px; top: 640px; width: 420px; height: 360px; margin: -180px 0 0 -210px; pointer-events: none;
   background: radial-gradient(closest-side, rgba(255,190,90,.55), rgba(255,140,40,.18) 60%, rgba(255,140,40,0));
