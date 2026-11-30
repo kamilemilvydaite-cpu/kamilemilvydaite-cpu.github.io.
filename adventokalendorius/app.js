@@ -741,6 +741,7 @@
     room.classList.toggle("video", hasVid);
     rc.hidden = hasVid; rc.classList.add("sitting"); roomPlace(rc, ROOM.catSeat.x, ROOM.catSeat.y);
     if (hasVid) { v1.currentTime = 0; v2.currentTime = ROOM.clip2From; v1.hidden = false; v2.classList.remove("show"); }
+    const hunt = day === HUNT_DAY && huntStart(room);   // 4 diena: daiktai išdėlioti po kambarį
     room.hidden = false; void room.offsetWidth; room.classList.add("in");
     re.classList.add("out");
     await sleep(800);
@@ -756,6 +757,11 @@
     await say(re, spot.x, spot.y - 171 * k - 30, text, `elfas-${pad(day)}`, juosta ? null : [F[0], F[1]]);
     if (juosta) elfShow(base + "kalba", null, 0, re); else { reimg.src = F[2]; await sleep(1100); reimg.src = F[0]; }
     }
+    if (hunt) await huntPlay(async (text, file) => {    // elfė kalba tuo pačiu būdu kaip užduotį
+      if (juosta) elfShow(base + "kalba", "pirmyn-atgal", 2400, re);
+      await say(re, spot.x, spot.y - 171 * k - 30, text, file, juosta ? null : [F[0], F[1]]);
+      if (juosta) elfShow(base + "kalba", null, 0, re); else reimg.src = F[0];
+    });
     await sleep(600);
     // 5. Sniegius nušoka ir išeina; dar jam einant išskrendame į kaimelį
     if (hasVid) {
@@ -767,9 +773,93 @@
     room.classList.remove("in"); $("snow").style.visibility = "";
     zoom.forEach((el) => { el.style.transition = "transform 1.3s ease-out"; el.style.transform = ""; });
     await sleep(1400);
-    room.hidden = true; re.classList.remove("out"); pairEnd();
+    room.hidden = true; re.classList.remove("out"); pairEnd(); huntEnd();
     if (hasVid) { v1.pause(); v2.pause(); }
   }
+  /* 4 diena: žaidimas „Surask daiktą“. 19 daiktų (assets/img/daiktas-01..19.webp) išdėlioti po kambarį.
+     Vieta x, y (daikto centras scenos taškais), h - aukštis, r - pasukimas laipsniais.
+     Palietus daiktas suskamba, sužiba ir dingsta. Radus visus - pagyrimas. Mygtukas „Baigti“ - jei reikia baigti anksčiau. */
+  const HUNT_DAY = 4;
+  const HUNT = [
+    { x: 1010, y: 468, h: 62, r: 0 },     // 01 kamuoliukas ant eglutės
+    { x: 300, y: 222, h: 64, r: -8 },     // 02 žvaigždė ant lentynos viršaus
+    { x: 842, y: 236, h: 70, r: 6 },      // 03 varpelis ant lempučių girliandos
+    { x: 575, y: 538, h: 62, r: -12 },    // 04 kumštinė ant palangės
+    { x: 1556, y: 472, h: 90, r: 10 },    // 05 lazdelė ant židinio girliandos
+    { x: 742, y: 694, h: 56, r: 8 },      // 06 meduolis ant staliuko
+    { x: 1648, y: 770, h: 104, r: 0 },    // 07 dovana prie židinio
+    { x: 1292, y: 505, h: 100, r: 0 },    // 08 kojinė tarp kitų kojinių
+    { x: 650, y: 345, h: 82, r: 0 },      // 09 snaigė ant lango
+    { x: 150, y: 870, h: 74, r: -6 },     // 10 kankorėžis ant grindų
+    { x: 330, y: 652, h: 78, r: 0 },      // 11 žvakė ant skrynios
+    { x: 560, y: 985, h: 108, r: 0 },     // 12 senis besmegenis ant grindų
+    { x: 762, y: 812, h: 82, r: 0 },      // 13 meškiukas po staliuku
+    { x: 745, y: 536, h: 54, r: 0 },      // 14 obuolys ant palangės
+    { x: 1190, y: 722, h: 56, r: 0 },     // 15 mandarinas ant židinio pakylos
+    { x: 1490, y: 992, h: 100, r: -4 },   // 16 rogutės
+    { x: 400, y: 950, h: 104, r: 0 },     // 17 arkliukas
+    { x: 1334, y: 404, h: 56, r: 0 },     // 18 puodelis ant židinio lentynos
+    { x: 985, y: 282, h: 64, r: 12 },     // 19 kepurė ant eglutės viršūnės
+  ];
+  let huntEl = null, huntLeft = 0, huntDone = null, huntOn = false;
+  function huntStart(room) {
+    huntEnd();
+    huntEl = document.createElement("div"); huntEl.id = "hunt";
+    huntEl.innerHTML = `<div class="hcount" hidden>⭐ <b>0</b> / ${HUNT.length}</div><button class="hend" hidden>Baigti</button>`;
+    huntLeft = HUNT.length;
+    HUNT.forEach((p, i) => {
+      const it = document.createElement("div"); it.className = "hitem";
+      it.style.left = p.x + "px"; it.style.top = p.y + "px";
+      it.innerHTML = `<img src="assets/img/daiktas-${pad(i + 1)}.webp" alt="" style="height:${p.h}px;transform:rotate(${p.r}deg)">`;
+      it.querySelector("img").onerror = function () { if (!this.dataset.alt) { this.dataset.alt = 1; this.src = `daiktas-${pad(i + 1)}.webp`; } else { it.remove(); huntLeft--; } };
+      it.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); huntFound(it); });
+      huntEl.appendChild(it);
+    });
+    huntEl.querySelector(".hend").addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); if (huntDone) huntDone(false); });
+    room.appendChild(huntEl);
+    return true;
+  }
+  function huntChime(n) {                       // aukštėjantis varpelis: kuo daugiau rasta, tuo aukštesnis
+    const f = 880 * Math.pow(2, (n % 8) / 12 * 2);
+    tone("sine", f, f, 0.5, 0.16); setTimeout(() => tone("sine", f * 1.5, f * 1.5, 0.6, 0.1), 90);
+  }
+  function huntSparkle(x, y, n = 10, spread = 90) {
+    for (let i = 0; i < n; i++) {
+      const sp = document.createElement("div"); sp.className = "hspark"; sp.textContent = i % 3 ? "✦" : "★";
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.5, d = spread * (0.6 + Math.random() * 0.6);
+      sp.style.left = x + "px"; sp.style.top = y + "px";
+      sp.style.setProperty("--dx", Math.cos(a) * d + "px"); sp.style.setProperty("--dy", Math.sin(a) * d + "px");
+      huntEl.appendChild(sp); setTimeout(() => sp.remove(), 900);
+    }
+  }
+  function huntFound(it) {
+    if (!huntOn || it.classList.contains("found")) return;
+    it.classList.add("found");
+    huntLeft--;
+    const found = huntEl.querySelectorAll(".hitem.found").length;
+    huntChime(found);
+    huntSparkle(parseFloat(it.style.left), parseFloat(it.style.top));
+    huntEl.querySelector(".hcount b").textContent = found;
+    setTimeout(() => it.remove(), 700);
+    if (huntLeft <= 0 && huntDone) setTimeout(() => huntDone && huntDone(true), 800);
+  }
+  async function huntPlay(talk) {
+    huntOn = true;
+    huntEl.querySelector(".hcount").hidden = false; huntEl.querySelector(".hend").hidden = false;
+    const all = await new Promise((res) => { huntDone = res; if (huntLeft <= 0) res(true); });
+    huntDone = null; huntOn = false;
+    huntEl.querySelector(".hend").hidden = true;
+    huntEl.querySelectorAll(".hitem").forEach((it) => it.classList.add("gone"));
+    if (all) {
+      sfx("varpelis");
+      for (let i = 0; i < 6; i++) setTimeout(() => huntSparkle(300 + Math.random() * 1320, 200 + Math.random() * 500, 12, 140), i * 250);
+      await talk("Šaunuolai! Radote visus daiktus!", `elfas-${pad(HUNT_DAY)}-radote`);
+    } else await sleep(500);
+    await sleep(300);
+    await talk("Ate!", "elfas-01-ate-m");
+  }
+  function huntEnd() { if (huntEl) { huntEl.remove(); huntEl = null; } huntDone = null; huntOn = false; }
+
   /* 1 diena: abu elfai iš vieno Flow klipo. Juostos (lentelės po 10 kadrų, 12 kadrų/s):
      elfai-stovi (kol kalba, pirmyn-atgal), elfai-apsikabina (vieną kartą), elfai-moja (kol sako „Ate“).
      Kraunamos tik atidarius 1 namelį. */

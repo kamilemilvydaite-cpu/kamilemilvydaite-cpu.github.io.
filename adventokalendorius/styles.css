@@ -295,3 +295,19 @@ html, body {
 
 /* 1 dienos elfų pora namelio viduje (juostas ir kadrus valdo app.js) */
 #rpair { position: absolute; background-repeat: no-repeat; pointer-events: none; z-index: 6; }
+
+/* 4 dienos žaidimas „Surask daiktą“ */
+#hunt { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+#hunt .hitem { position: absolute; transform: translate(-50%, -50%); padding: 14px; pointer-events: auto; cursor: pointer; transition: opacity .4s; }
+#hunt .hitem img { display: block; width: auto; filter: drop-shadow(0 3px 3px rgba(40, 20, 10, .35)); pointer-events: none; }
+#hunt .hitem.found { pointer-events: none; animation: hfound .7s ease-out forwards; }
+#hunt .hitem.gone { opacity: 0; pointer-events: none; }
+@keyframes hfound { 0% { transform: translate(-50%, -50%) scale(1); } 35% { transform: translate(-50%, -50%) scale(1.45); opacity: 1; } 100% { transform: translate(-50%, -60%) scale(.2); opacity: 0; } }
+#hunt .hspark { position: absolute; color: #ffd75e; font-size: 30px; text-shadow: 0 0 8px #fff3b0; transform: translate(-50%, -50%); animation: hspark .9s ease-out forwards; pointer-events: none; }
+@keyframes hspark { to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.3); opacity: 0; } }
+#hunt .hcount { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); padding: 10px 30px; border-radius: 40px;
+  background: rgba(40, 25, 15, .72); color: #ffd75e; font: 700 46px "Mountains of Christmas", Georgia, serif; pointer-events: none; }
+#hunt .hcount b { color: #fff; }
+#hunt .hend { position: absolute; right: 28px; bottom: 28px; padding: 14px 30px; border: 0; border-radius: 30px; pointer-events: auto;
+  background: rgba(40, 25, 15, .72); color: #ffd75e; font: 700 32px "Mountains of Christmas", Georgia, serif; cursor: pointer; }
+#hunt [hidden] { display: none; }
