@@ -773,12 +773,13 @@
   /* 1 diena: abu elfai iš vieno Flow klipo. Juostos (lentelės po 10 kadrų, 12 kadrų/s):
      elfai-stovi (kol kalba, pirmyn-atgal), elfai-apsikabina (vieną kartą), elfai-moja (kol sako „Ate“).
      Kraunamos tik atidarius 1 namelį. */
-  const PAIR = {"stovi": {"n": 17, "cols": 10, "rows": 2}, "apsikabina": {"n": 39, "cols": 10, "rows": 4}, "moja": {"n": 55, "cols": 10, "rows": 6}, "fw": 521, "fh": 396};
+  const PAIR = {"kalba": {"n": 5, "cols": 5, "rows": 1}, "apsikabina": {"n": 53, "cols": 10, "rows": 6}, "moja": {"n": 43, "cols": 10, "rows": 5}, "fw": 521, "fh": 396};
+  // kalba: 0 abu užsičiaupę, 1-2 berniukas pražioja, 3-4 mergaitė pražioja
   const PAIR_H = 400, PAIR_FPS = 12;
   let pairEl = null, pairTimer = null, pairImgs = null;
   function pairPreload() {
     if (pairImgs) return pairImgs;
-    pairImgs = Promise.all(["stovi", "apsikabina", "moja"].map((n) => new Promise((res) => {
+    pairImgs = Promise.all(["kalba", "apsikabina", "moja"].map((n) => new Promise((res) => {
       const im = new Image(); im.onload = () => res(true); im.onerror = () => res(false); im.src = `assets/img/elfai-${n}.webp`;
     }))).then((r) => r.every(Boolean));
     return pairImgs;
@@ -792,7 +793,7 @@
     pairPreload();
     $("relf").style.visibility = "hidden";
     pairEl.style.visibility = "hidden";           // parodomas, kai pairPlace nustato vietą
-    pairShow("stovi", "pirmyn-atgal");
+    pairShow("kalba", "stop");
     return true;
   }
   // Rodo juostą: "kartoti", "pirmyn-atgal" arba "kartą" (grąžina pažadą, kuris baigiasi paskutiniu kadru)
@@ -803,6 +804,12 @@
     pairEl.style.backgroundSize = `${P.cols * 100}% ${P.rows * 100}%`;
     const draw = () => { pairEl.style.backgroundPosition = `${(k % P.cols) / (P.cols - 1) * 100}% ${P.rows > 1 ? Math.floor(k / P.cols) / (P.rows - 1) * 100 : 0}%`; };
     draw();
+    if (mode === "stop") return Promise.resolve();
+    if (mode === "b" || mode === "m") {            // kalba vienas: lūpos juda atsitiktinai, kol skamba įrašas
+      const fr = mode === "b" ? [0, 1, 2, 1] : [0, 3, 4, 3];
+      pairTimer = setInterval(() => { k = fr[Math.floor(Math.random() * fr.length)]; draw(); }, 110);
+      return Promise.resolve();
+    }
     return new Promise((res) => {
       pairTimer = setInterval(() => {
         if (mode === "kartą") { if (k >= P.n - 1) { clearInterval(pairTimer); res(); return; } k++; }
@@ -820,12 +827,13 @@
   async function pairScene(spot) {
     await pairPreload();
     const x = spot.x, y = spot.y - PAIR_H - 30;
-    pairShow("stovi", "pirmyn-atgal");
-    await say(pairEl, x, y, "Labas! Aš elfas.", "elfas-01-a");
-    await say(pairEl, x, y, "Sveiki, vaikai! Aš elfytė, ir kartu su jumis lauksime Kalėdų!", "elfas-01-b");
-    await say(pairEl, x, y, "Šiandienos užduotėlė: apsikabinkite tris draugus!", "elfas-01-c");
+    const talk = async (who, text, file) => { pairShow("kalba", who); await say(pairEl, x, y, text, file); pairShow("kalba", "stop"); await sleep(250); };
+    pairShow("kalba", "stop");
+    await talk("b", "Labas! Aš elfas.", "elfas-01-a");
+    await talk("m", "Sveiki, vaikai! Aš elfytė, ir kartu su jumis lauksime Kalėdų!", "elfas-01-b");
+    await talk("b", "Šiandienos užduotėlė: apsikabinkite tris draugus!", "elfas-01-c");
     await pairShow("apsikabina", "kartą");
-    pairShow("moja", "kartoti");
+    pairShow("moja", "pirmyn-atgal");
     await say(pairEl, x, y, "Ate!", "elfas-01-ate-b");
     await say(pairEl, x, y, "Ate!", "elfas-01-ate-m");
     await sleep(1500);
