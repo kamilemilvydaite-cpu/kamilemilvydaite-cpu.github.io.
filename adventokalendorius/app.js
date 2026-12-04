@@ -744,6 +744,7 @@
     rc.hidden = hasVid; rc.classList.add("sitting"); roomPlace(rc, ROOM.catSeat.x, ROOM.catSeat.y);
     if (hasVid) { v1.currentTime = 0; v2.currentTime = ROOM.clip2From; v1.hidden = false; v2.classList.remove("show"); }
     const hunt = day === HUNT_DAY && huntStart(room);   // 4 diena: daiktai išdėlioti po kambarį
+    const puz = day === PUZ_DAY && puzPrepare();       // 9 diena: dėlionė (paveikslėlis užkraunamas iš anksto)
     room.hidden = false; void room.offsetWidth; room.classList.add("in");
     re.classList.add("out");
     await sleep(800);
@@ -760,11 +761,13 @@
     await say(re, spot.x, spot.y - 171 * k - 30, text, `elfas-${pad(day)}`, juosta ? null : [F[0], F[1]]);
     if (juosta) elfShow(base + "kalba", null, 0, re); else { reimg.src = F[2]; await sleep(1100); reimg.src = F[0]; }
     }
-    if (hunt) await huntPlay(async (text, file) => {    // elfė kalba tuo pačiu būdu kaip užduotį
+    const talk = async (text, file) => {        // elfas kalba tuo pačiu būdu kaip užduotį
       if (juosta) elfShow(base + "kalba", "pirmyn-atgal", 2400, re);
       await say(re, spot.x, spot.y - 171 * k - 30, text, file, juosta ? null : [F[0], F[1]]);
       if (juosta) elfShow(base + "kalba", null, 0, re); else reimg.src = F[0];
-    });
+    };
+    if (hunt) await huntPlay(talk);
+    if (puz) await puzPlay(room, talk, day % 2 ? "elfas-01-ate-b" : "elfas-01-ate-m");
     await sleep(600);
     // 5. Sniegius nušoka ir išeina; dar jam einant išskrendame į kaimelį
     if (hasVid) {
@@ -776,7 +779,7 @@
     room.classList.remove("in"); $("snow").style.visibility = "";
     zoom.forEach((el) => { el.style.transition = "transform 1.3s ease-out"; el.style.transform = ""; });
     await sleep(1400);
-    room.hidden = true; re.classList.remove("out"); pairEnd(); huntEnd();
+    room.hidden = true; re.classList.remove("out"); pairEnd(); huntEnd(); puzEnd();
     zoom.forEach((el) => { el.style.willChange = ""; el.style.transition = ""; });   // atskiri sluoksniai tik priartinimo metu: taupoma grafikos atmintis
     if (hasVid) { v1.pause(); v2.pause(); }
   }
@@ -873,6 +876,140 @@
     await talk("Ate!", "elfas-01-ate-m");
   }
   function huntEnd() { if (huntEl) { huntEl.remove(); huntEl = null; } huntDone = null; huntOn = false; }
+
+  /* 9 diena: dėlionė iš 12 dalių (4 x 3). Paveikslėlis assets/img/delione-09.webp.
+     Dalys su iškilimais nupiešiamos kodu (canvas). Vaikai tempia dalis pirštu; arti savo vietos dalis prilimpa.
+     „Pagalba“ - viena dalis pati nuskrenda į vietą, „Baigti“ - baigti anksčiau. */
+  const PUZ_DAY = 9, PUZ_COLS = 4, PUZ_ROWS = 3;
+  const PUZ_FRAME = { x: 450, y: 185, w: 1020 };            // rėmelio vieta scenoje (aukštis pagal paveikslėlį)
+  let puzEl = null, puzImg = null, puzDone = null, puzLeft = 0, puzZ = 10;
+  function puzPrepare() {
+    puzImg = new Image();
+    puzImg.src = `assets/img/delione-${pad(PUZ_DAY)}.webp`;
+    puzImg.onerror = () => { if (!puzImg.dataset.alt) { puzImg.dataset.alt = 1; puzImg.src = `delione-${pad(PUZ_DAY)}.webp`; } };
+    return true;
+  }
+  function puzPath(c, x0, y0, w, h, e, T) {     // dalies kontūras: e = [viršus, dešinė, apačia, kairė], 0 tiesus, 1 iškilimas, -1 įlinkis; T - iškilimo aukštis
+    const side = (ax, ay, bx, by, t) => {
+      const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
+      const nx = dy / L * T / 0.30, ny = -dx / L * T / 0.30;  // normalė į išorę (pagal laikrodžio rodyklę)
+      const P = (u, v) => [ax + dx * u + nx * v * t, ay + dy * u + ny * v * t];
+      if (!t) { c.lineTo(bx, by); return; }
+      c.lineTo(...P(0.36, 0));
+      c.bezierCurveTo(...P(0.40, 0.02), ...P(0.30, 0.20), ...P(0.40, 0.24));
+      c.bezierCurveTo(...P(0.46, 0.30), ...P(0.54, 0.30), ...P(0.60, 0.24));
+      c.bezierCurveTo(...P(0.70, 0.20), ...P(0.60, 0.02), ...P(0.64, 0));
+      c.lineTo(bx, by);
+    };
+    c.beginPath(); c.moveTo(x0, y0);
+    side(x0, y0, x0 + w, y0, e[0]); side(x0 + w, y0, x0 + w, y0 + h, e[1]);
+    side(x0 + w, y0 + h, x0, y0 + h, e[2]); side(x0, y0 + h, x0, y0, e[3]);
+    c.closePath();
+  }
+  function puzBuild(room) {
+    puzEnd();
+    const W = PUZ_FRAME.w, H = W * puzImg.naturalHeight / puzImg.naturalWidth;
+    const pw = W / PUZ_COLS, ph = H / PUZ_ROWS, T = Math.round(ph * 0.2), m = T + 6;   // T - iškilimo aukštis, m - paraštė
+    puzEl = document.createElement("div"); puzEl.id = "puz";
+    puzEl.innerHTML = `<div class="pframe" style="left:${PUZ_FRAME.x}px;top:${PUZ_FRAME.y}px;width:${W}px;height:${H}px;--img:url('${puzImg.src}')"></div>
+      <div class="pfull" style="left:${PUZ_FRAME.x}px;top:${PUZ_FRAME.y}px;width:${W}px;height:${H}px;background-image:url('${puzImg.src}')"></div>
+      <div class="hcount">🧩 <b>0</b> / ${PUZ_COLS * PUZ_ROWS}</div>
+      <button class="hhelp">✨ Pagalba</button><button class="hend">Baigti</button>`;
+    // iškilimų kryptys: vidinės kraštinės atsitiktinės, kaimyninės dalys jas dalijasi
+    const hor = [], ver = [];
+    for (let r = 0; r < PUZ_ROWS - 1; r++) { hor[r] = []; for (let c = 0; c < PUZ_COLS; c++) hor[r][c] = Math.random() < 0.5 ? 1 : -1; }
+    for (let r = 0; r < PUZ_ROWS; r++) { ver[r] = []; for (let c = 0; c < PUZ_COLS - 1; c++) ver[r][c] = Math.random() < 0.5 ? 1 : -1; }
+    // pradinės vietos: kairėje ir dešinėje po 4, apačioje 4 (išmaišytos)
+    const spots = [];
+    for (let i = 0; i < 4; i++) spots.push([230, 300 + i * 205], [1690, 300 + i * 205]);
+    [520, 815, 1110, 1405].forEach((x) => spots.push([x, 925]));
+    spots.sort(() => Math.random() - 0.5);
+    spots.forEach((p) => { p[0] += (Math.random() - 0.5) * 40; p[1] += (Math.random() - 0.5) * 16; });   // kad neatrodytų kaip tvarkinga eilė
+    const sx = puzImg.naturalWidth / W;
+    let n = 0;
+    for (let r = 0; r < PUZ_ROWS; r++) for (let c = 0; c < PUZ_COLS; c++) {
+      const e = [r ? -hor[r - 1][c] : 0, c < PUZ_COLS - 1 ? ver[r][c] : 0, r < PUZ_ROWS - 1 ? hor[r][c] : 0, c ? -ver[r][c - 1] : 0];
+      const cv = document.createElement("canvas"); cv.className = "ppiece";
+      cv.width = Math.round(pw + 2 * m); cv.height = Math.round(ph + 2 * m);
+      cv.style.width = cv.width + "px"; cv.style.height = cv.height + "px";
+      const g = cv.getContext("2d");
+      puzPath(g, m, m, pw, ph, e, T); g.save(); g.clip();
+      g.drawImage(puzImg, (c * pw - m) * sx, (r * ph - m) * sx, cv.width * sx, cv.height * sx, 0, 0, cv.width, cv.height);
+      g.restore(); g.lineWidth = 2.5; g.strokeStyle = "rgba(90,55,25,.85)"; g.stroke();
+      cv._tx = PUZ_FRAME.x + c * pw - m; cv._ty = PUZ_FRAME.y + r * ph - m;     // tikslioji vieta
+      const [px, py] = spots[n++];
+      cv.style.left = (px - cv.width / 2) + "px"; cv.style.top = (py - cv.height / 2) + "px";
+      cv.addEventListener("pointerdown", puzDown);
+      puzEl.appendChild(cv);
+    }
+    puzLeft = PUZ_COLS * PUZ_ROWS;
+    puzEl.querySelector(".hhelp").addEventListener("pointerdown", (ev) => { ev.stopPropagation(); ev.preventDefault(); puzHelp(); });
+    puzEl.querySelector(".hend").addEventListener("pointerdown", (ev) => { ev.stopPropagation(); ev.preventDefault(); if (puzDone) puzDone(false); });
+    room.appendChild(puzEl);
+  }
+  function puzDown(ev) {
+    const cv = ev.currentTarget;
+    ev.stopPropagation(); ev.preventDefault();
+    if (cv.classList.contains("placed") || !puzDone) return;
+    const sr = stage.getBoundingClientRect(), k = sr.width / W;   // ekrano taškai -> scenos taškai
+    const X = (e) => (e.clientX - sr.left) / k, Y = (e) => (e.clientY - sr.top) / k;
+    const ox = X(ev) - parseFloat(cv.style.left), oy = Y(ev) - parseFloat(cv.style.top);
+    cv.style.zIndex = ++puzZ; cv.classList.add("drag");
+    try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
+    const move = (e) => { if (e.pointerId !== ev.pointerId) return;
+      cv.style.left = Math.max(-100, Math.min(W - 100, X(e) - ox)) + "px"; cv.style.top = Math.max(-60, Math.min(H - 80, Y(e) - oy)) + "px"; };
+    const up = (e) => { if (e.pointerId !== ev.pointerId) return;
+      cv.removeEventListener("pointermove", move); cv.removeEventListener("pointerup", up); cv.removeEventListener("pointercancel", up);
+      cv.classList.remove("drag");
+      if (Math.hypot(parseFloat(cv.style.left) - cv._tx, parseFloat(cv.style.top) - cv._ty) < 55) puzPlace(cv); };
+    cv.addEventListener("pointermove", move); cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+  }
+  function puzPlace(cv) {
+    if (cv.classList.contains("placed")) return;
+    cv.classList.add("placed"); cv.style.left = cv._tx + "px"; cv.style.top = cv._ty + "px"; cv.style.zIndex = 2;
+    puzLeft--;
+    puzEl.querySelector(".hcount b").textContent = PUZ_COLS * PUZ_ROWS - puzLeft;
+    huntChime(PUZ_COLS * PUZ_ROWS - puzLeft);
+    puzSparkle(cv._tx + cv.width / 2, cv._ty + cv.height / 2, 8, 80);
+    if (puzLeft <= 0 && puzDone) setTimeout(() => puzDone && puzDone(true), 500);
+  }
+  function puzHelp() {                          // viena dar nesudėta dalis pati nuskrenda į savo vietą
+    if (!puzDone) return;
+    const left = [...puzEl.querySelectorAll(".ppiece:not(.placed):not(.drag)")];
+    if (!left.length) return;
+    const cv = left[Math.floor(Math.random() * left.length)];
+    cv.style.zIndex = ++puzZ; cv.classList.add("fly");
+    cv.style.left = cv._tx + "px"; cv.style.top = cv._ty + "px";
+    setTimeout(() => { cv.classList.remove("fly"); puzPlace(cv); }, 900);
+  }
+  function puzSparkle(x, y, n, spread) {        // tos pačios žvaigždutės kaip 4 dienos žaidime
+    for (let i = 0; i < n; i++) {
+      const sp = document.createElement("div"); sp.className = "hspark"; sp.textContent = i % 3 ? "✦" : "★";
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.5, d = spread * (0.6 + Math.random() * 0.6);
+      sp.style.left = x + "px"; sp.style.top = y + "px";
+      sp.style.setProperty("--dx", Math.cos(a) * d + "px"); sp.style.setProperty("--dy", Math.sin(a) * d + "px");
+      puzEl.appendChild(sp); setTimeout(() => sp.remove(), 900);
+    }
+  }
+  async function puzPlay(room, talk, ate) {
+    if (!puzImg.complete || !puzImg.naturalWidth) await new Promise((res) => { puzImg.onload = res; setTimeout(res, 4000); });
+    if (!puzImg.naturalWidth) return;
+    puzBuild(room);
+    void puzEl.offsetWidth; puzEl.classList.add("show");
+    const all = await new Promise((res) => { puzDone = res; });
+    puzDone = null;
+    puzEl.querySelectorAll(".hhelp, .hend").forEach((b) => b.hidden = true);
+    if (all) {
+      puzEl.classList.add("done"); sfx("varpelis");
+      for (let i = 0; i < 6; i++) setTimeout(() => puzSparkle(PUZ_FRAME.x + Math.random() * PUZ_FRAME.w, PUZ_FRAME.y + Math.random() * 560, 12, 140), i * 250);
+      await sleep(2500);
+    }
+    puzEl.classList.remove("show"); await sleep(700);
+    if (all) await talk("Valio! Šaunuoliai, sudėjote visą paveikslėlį!", `elfas-${pad(PUZ_DAY)}-sudejote`);
+    await sleep(300);
+    await talk("Ate!", ate);
+  }
+  function puzEnd() { if (puzEl) { puzEl.remove(); puzEl = null; } puzDone = null; }
 
   /* 1 diena: abu elfai iš vieno Flow klipo. Juostos (lentelės po 10 kadrų, 12 kadrų/s):
      elfai-stovi (kol kalba, pirmyn-atgal), elfai-apsikabina (vieną kartą), elfai-moja (kol sako „Ate“).

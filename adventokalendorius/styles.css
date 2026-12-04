@@ -320,3 +320,24 @@ html, body {
 #hunt .hitem.hint { animation: hhint .7s ease-in-out 5; z-index: 2; }
 #hunt .hitem.hint img { filter: drop-shadow(0 0 10px #fff3b0) drop-shadow(0 0 22px #ffd75e); }
 @keyframes hhint { 0%, 100% { transform: translate(-50%, -50%) scale(1) rotate(0); } 25% { transform: translate(-50%, -50%) scale(1.35) rotate(-8deg); } 75% { transform: translate(-50%, -50%) scale(1.35) rotate(8deg); } }
+
+/* 9 dienos dėlionė */
+#puz { position: absolute; inset: 0; z-index: 7; background: rgba(30, 18, 10, .88); opacity: 0; transition: opacity .6s; touch-action: none; }
+#puz.show { opacity: 1; }
+#puz .pframe, #puz .pfull { position: absolute; background-size: 100% 100%; border-radius: 6px; }
+#puz .pframe { background-color: #2a1a0e; background-image: none; outline: 4px solid rgba(255, 215, 94, .7); outline-offset: 4px; }
+#puz .pfull { opacity: 0; transition: opacity .8s; z-index: 1000; pointer-events: none; }
+#puz.done .pfull { opacity: 1; }
+#puz .ppiece { position: absolute; cursor: grab; touch-action: none; }
+#puz .ppiece.drag { cursor: grabbing; transform: scale(1.05); }
+#puz .ppiece.placed { pointer-events: none; }
+#puz .ppiece.fly { transition: left .9s ease-in-out, top .9s ease-in-out; }
+#puz .hcount { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); padding: 10px 30px; border-radius: 40px; z-index: 1001;
+  background: rgba(40, 25, 15, .72); color: #ffd75e; font: 700 46px "Mountains of Christmas", Georgia, serif; pointer-events: none; }
+#puz .hcount b { color: #fff; }
+#puz .hend, #puz .hhelp { position: absolute; bottom: 28px; padding: 14px 30px; border: 0; border-radius: 30px; z-index: 1001;
+  background: rgba(60, 38, 20, .9); color: #ffd75e; font: 700 34px "Mountains of Christmas", Georgia, serif; cursor: pointer; }
+#puz .hend { right: 28px; top: 96px; bottom: auto; } #puz .hhelp { left: 28px; top: 96px; bottom: auto; }
+#puz [hidden] { display: none; }
+#puz .hspark { position: absolute; color: #ffd75e; font-size: 30px; text-shadow: 0 0 8px #fff3b0; transform: translate(-50%, -50%); animation: hspark .9s ease-out forwards; pointer-events: none; z-index: 1002; }
+#puz .pframe::before { content: ''; position: absolute; inset: 0; background: inherit; background-image: var(--img); background-size: 100% 100%; opacity: .22; border-radius: 6px; }
