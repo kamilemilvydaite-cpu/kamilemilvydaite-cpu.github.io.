@@ -30,13 +30,16 @@
   if (window.visualViewport) { visualViewport.addEventListener("resize", fit); visualViewport.addEventListener("scroll", fit); }
   fit();
   // Pirmas palietimas bet kur įjungia viso ekrano režimą ir pasuka gulsčiai (išjungti galima mygtuku ⛶)
-  document.addEventListener("pointerdown", (e) => {
+  // Liečiant ekraną naršyklė leidžia įjungti viso ekrano režimą tik atitraukus pirštą (pointerup / click), ne pirštą uždėjus.
+  // Todėl bandome po kiekvieno palietimo, kol pavyksta.
+  const goFs = (e) => {
     if (e.target.id === "fs" || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
-    // viso ekrano režimas ir pasukimas gulsčiai (Android Chrome; iPhone to neleidžia, ten lieka prašymas pasukti)
     document.documentElement.requestFullscreen({ navigationUI: "hide" })
-      .then(() => screen.orientation && screen.orientation.lock ? screen.orientation.lock("landscape") : null)
+      .then(() => screen.orientation && screen.orientation.lock ? screen.orientation.lock("landscape").catch(() => {}) : null)
       .catch(() => {});
-  }, { once: true, capture: true });
+  };
+  document.addEventListener("pointerup", goFs, { capture: true });
+  document.addEventListener("click", goFs, { capture: true });
   document.addEventListener("contextmenu", (e) => e.preventDefault());
 
   /* ---------- Laikini piešiniai (kol nėra tikrų paveikslėlių) ---------- */
@@ -557,7 +560,9 @@
   let testDay = parseInt(params.get("diena"), 10) || null;
   // Lengvesnė versija: ?lengvas arba automatiškai Android įrenginiuose (lenta, telefonai), nes jų grafikos atmintis maža.
   // ?pilnas įjungia visus efektus ir Android įrenginyje.
-  const LITE = params.has("lengvas") || (/Android/i.test(navigator.userAgent) && !params.has("pilnas"));
+  // Android lentos Chrome dažnai prisistato kaip kompiuteris („Linux“), todėl lengvą režimą įjungiame ir liečiamiems Linux ekranams.
+  const TOUCH_LINUX = navigator.maxTouchPoints > 0 && /Linux|X11/i.test(navigator.userAgent) && !/Windows|Mac/i.test(navigator.userAgent);
+  const LITE = params.has("lengvas") || ((/Android/i.test(navigator.userAgent) || TOUCH_LINUX) && !params.has("pilnas"));
   if (LITE) document.body.classList.add("lengvas");
   function today() {
     if (testDay) return Math.max(1, Math.min(24, testDay));
