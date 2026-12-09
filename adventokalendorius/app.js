@@ -882,10 +882,10 @@
   }
   function huntEnd() { if (huntEl) { huntEl.remove(); huntEl = null; } huntDone = null; huntOn = false; }
 
-  /* 9 diena: dėlionė iš 12 dalių (4 x 3). Paveikslėlis assets/img/delione-09.webp.
+  /* 9 diena: dėlionė iš 15 dalių (5 x 3). Paveikslėlis assets/img/delione-09.webp.
      Dalys su iškilimais nupiešiamos kodu (canvas). Vaikai tempia dalis pirštu; arti savo vietos dalis prilimpa.
      „Pagalba“ - viena dalis pati nuskrenda į vietą, „Baigti“ - baigti anksčiau. */
-  const PUZ_DAY = 9, PUZ_COLS = 4, PUZ_ROWS = 3;
+  const PUZ_DAY = 9, PUZ_COLS = 5, PUZ_ROWS = 3;
   const PUZ_FRAME = { x: 450, y: 185, w: 1020 };            // rėmelio vieta scenoje (aukštis pagal paveikslėlį)
   let puzEl = null, puzImg = null, puzDone = null, puzLeft = 0, puzZ = 10;
   function puzPrepare() {
@@ -924,10 +924,10 @@
     const hor = [], ver = [];
     for (let r = 0; r < PUZ_ROWS - 1; r++) { hor[r] = []; for (let c = 0; c < PUZ_COLS; c++) hor[r][c] = Math.random() < 0.5 ? 1 : -1; }
     for (let r = 0; r < PUZ_ROWS; r++) { ver[r] = []; for (let c = 0; c < PUZ_COLS - 1; c++) ver[r][c] = Math.random() < 0.5 ? 1 : -1; }
-    // pradinės vietos: kairėje ir dešinėje po 4, apačioje 4 (išmaišytos)
+    // pradinės vietos (išmaišytos)
     const spots = [];
-    for (let i = 0; i < 4; i++) spots.push([230, 300 + i * 205], [1690, 300 + i * 205]);
-    [520, 815, 1110, 1405].forEach((x) => spots.push([x, 925]));
+    for (const y of [300, 520, 740]) for (const x of [118, 322, 1600, 1804]) spots.push([x, y]);   // šonuose po 2 stulpelius
+    [650, 960, 1270].forEach((x) => spots.push([x, 925]));                                       // apačioje 3
     spots.sort(() => Math.random() - 0.5);
     spots.forEach((p) => { p[0] += (Math.random() - 0.5) * 40; p[1] += (Math.random() - 0.5) * 16; });   // kad neatrodytų kaip tvarkinga eilė
     const sx = puzImg.naturalWidth / W;
