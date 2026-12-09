@@ -731,7 +731,7 @@
   async function roomScene(day, base, juosta, F, doorX, doorY) {
     const room = $("room"), re = $("relf"), rc = $("rcat"), zoom = [$("bg"), world];
     room.style.backgroundImage = `url("${IMG["namelio-vidus"]}")`;
-    roomVideoReady().then((ok) => { if (ok && IMG["namelio-vidus-video"]) room.style.backgroundImage = `url("${IMG["namelio-vidus-video"]}")`; });
+    roomVideoReady(day).then((ok) => { if (ok && day !== TREE_DAY && IMG["namelio-vidus-video"]) room.style.backgroundImage = `url("${IMG["namelio-vidus-video"]}")`; });
     // 1. Priartėjame pro atviras duris
     zoom.forEach((el) => { el.style.willChange = "transform"; el.style.transformOrigin = `${doorX}px ${doorY}px`; el.style.transition = "transform 1.4s ease-in"; el.style.transform = "scale(7)"; });
     await sleep(800);
@@ -740,7 +740,7 @@
     const reimg = re.querySelector("img"); reimg.src = F[0];
     re.classList.toggle("sheet", !!juosta);
     if (juosta) elfShow(base + "kalba", null, 0, re);
-    const v1 = $("roomvid1"), v2 = $("roomvid2"), hasVid = await roomVideoReady();
+    const v1 = $("roomvid1"), v2 = $("roomvid2"), hasVid = await roomVideoReady(day);
     const spot = hasVid ? ROOM.vElf : ROOM.elf, k = hasVid ? ROOM.vElfK : ROOM.elfK;
     re.querySelector(".flip").style.transform = `scale(${k})`;
     roomPlace(re, spot.x, spot.y);
@@ -1145,6 +1145,10 @@
       st.style.left = (TREE.x + treeMask.w / 2) + "px"; st.style.top = (TREE.y + 20) + "px";
       treeEl.appendChild(st);
       treeEl.classList.add("done"); sfx("varpelis");
+      // kambario eglutė irgi pasipuošia: virš klipo uždedami jos žaisliukai ir lemputės (išsiskleidžia, kai dingsta didelė eglutė)
+      const kz = document.createElement("img"); kz.id = "kz16"; kz.alt = "";
+      kz.src = "assets/img/kambarys-16-zaisliukai.webp"; kz.onerror = () => { if (!kz.dataset.a) { kz.dataset.a = 1; kz.src = "kambarys-16-zaisliukai.webp"; } };
+      room.appendChild(kz); setTimeout(() => kz.classList.add("on"), 3200);
       for (let i = 0; i < 5; i++) setTimeout(() => treeSparkle(TREE.x + Math.random() * treeMask.w, TREE.y + 100 + Math.random() * 700, 12, 140), i * 300);
       await sleep(3200);
     }
@@ -1153,7 +1157,7 @@
     await sleep(300);
     await talk("Ate!", ate);
   }
-  function treeEnd() { if (treeEl) { treeEl.remove(); treeEl = null; } treeDone = null; }
+  function treeEnd() { if (treeEl) { treeEl.remove(); treeEl = null; } treeDone = null; const kz = $("kz16"); if (kz) kz.remove(); }
 
   /* 1 diena: abu elfai iš vieno Flow klipo. Juostos (lentelės po 10 kadrų, 12 kadrų/s):
      elfai-stovi (kol kalba, pirmyn-atgal), elfai-apsikabina (vieną kartą), elfai-moja (kol sako „Ate“).
@@ -1240,14 +1244,19 @@
     });
   }
   // Flow klipai: video/namelio-vidus-1.mp4 (ateina) ir -2.mp4 (išeina), arba šalia index.html
-  let roomVid = null;
-  function roomVideoReady() {
-    if (roomVid) return roomVid;
-    const tryLoad = (vid, name) => new Promise((res) => {
-      const go = (src, next) => { vid.onloadeddata = () => res(true); vid.onerror = () => next ? go(next, null) : res(false); vid.src = src; vid.load(); };
-      go("video/" + name, name); setTimeout(() => res(false), 5000);
+  // 16 dieną įėjimo klipas su nepapuošta eglute (namelio-vidus-1-16.mp4); jei jo nėra, imamas įprastas.
+  let roomVid = null, roomVidKey = "";
+  function roomVideoReady(day) {
+    const first = day === TREE_DAY ? ["namelio-vidus-1-16.mp4", "namelio-vidus-1.mp4"] : ["namelio-vidus-1.mp4"];
+    if (roomVid && roomVidKey === first[0]) return roomVid;
+    roomVidKey = first[0];
+    const tryLoad = (vid, names) => new Promise((res) => {
+      const list = names.flatMap((n) => ["video/" + n, n]);
+      const go = (i) => { if (i >= list.length) return res(false);
+        vid.onloadeddata = () => res(true); vid.onerror = () => go(i + 1); vid.src = list[i]; vid.load(); };
+      go(0); setTimeout(() => res(false), 6000);
     });
-    roomVid = Promise.all([tryLoad($("roomvid1"), "namelio-vidus-1.mp4"), tryLoad($("roomvid2"), "namelio-vidus-2.mp4")]).then((r) => r[0] && r[1]);
+    roomVid = Promise.all([tryLoad($("roomvid1"), first), tryLoad($("roomvid2"), ["namelio-vidus-2.mp4"])]).then((r) => r[0] && r[1]);
     return roomVid;
   }
 

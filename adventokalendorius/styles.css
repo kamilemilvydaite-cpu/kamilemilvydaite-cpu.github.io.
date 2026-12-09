@@ -368,3 +368,5 @@ html, body {
 #tree .hend { right: 200px; } #tree .hhelp { left: 700px; }
 #tree [hidden] { display: none; }
 #tree .hspark { position: absolute; color: #ffd75e; font-size: 30px; text-shadow: 0 0 8px #fff3b0; transform: translate(-50%, -50%); animation: hspark .9s ease-out forwards; pointer-events: none; z-index: 1002; }
+#kz16 { position: absolute; left: 850px; top: 250px; width: 310px; height: 470px; z-index: 1; opacity: 0; transition: opacity 1.5s; pointer-events: none; }
+#kz16.on { opacity: 1; }
