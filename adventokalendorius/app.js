@@ -750,6 +750,7 @@
     if (hasVid) { v1.currentTime = 0; v2.currentTime = ROOM.clip2From; v1.hidden = false; v2.classList.remove("show"); }
     const hunt = day === HUNT_DAY && huntStart(room);   // 4 diena: daiktai išdėlioti po kambarį
     const puz = day === PUZ_DAY && puzPrepare();       // 9 diena: dėlionė (paveikslėlis užkraunamas iš anksto)
+    const tree = day === TREE_DAY && treePrepare();    // 16 diena: papuošk eglutę
     room.hidden = false; void room.offsetWidth; room.classList.add("in");
     re.classList.add("out");
     await sleep(800);
@@ -773,6 +774,7 @@
     };
     if (hunt) await huntPlay(talk);
     if (puz) await puzPlay(room, talk, day % 2 ? "elfas-01-ate-b" : "elfas-01-ate-m");
+    if (tree) await treePlay(room, talk, day % 2 ? "elfas-01-ate-b" : "elfas-01-ate-m");
     await sleep(600);
     // 5. Sniegius nušoka ir išeina; dar jam einant išskrendame į kaimelį
     if (hasVid) {
@@ -784,7 +786,7 @@
     room.classList.remove("in"); $("snow").style.visibility = "";
     zoom.forEach((el) => { el.style.transition = "transform 1.3s ease-out"; el.style.transform = ""; });
     await sleep(1400);
-    room.hidden = true; re.classList.remove("out"); pairEnd(); huntEnd(); puzEnd();
+    room.hidden = true; re.classList.remove("out"); pairEnd(); huntEnd(); puzEnd(); treeEnd();
     zoom.forEach((el) => { el.style.willChange = ""; el.style.transition = ""; });   // atskiri sluoksniai tik priartinimo metu: taupoma grafikos atmintis
     if (hasVid) { v1.pause(); v2.pause(); }
   }
@@ -1015,6 +1017,143 @@
     await talk("Ate!", ate);
   }
   function puzEnd() { if (puzEl) { puzEl.remove(); puzEl = null; } puzDone = null; }
+
+  /* 16 diena: „Papuoškime eglutę“. Didelė nepapuošta eglutė (assets/img/eglute-16.webp) ir 19 raudonų burbulų
+     (tie patys kaip kambario eglutėje, daiktas-01). Vaikas nuneša burbulą ant eglutės: jei paleido ant šakų, jis lieka
+     ir pasisupa, jei ne ant eglutės - grįžta atgal. Pakabinus visus užsidega lemputės ir viršūnėje atsiranda žvaigždė. */
+  const TREE_DAY = 16, TREE_N = 19;
+  const TREE = { x: 630, y: 50, h: 1000 };              // eglutės vieta scenoje (plotis pagal paveikslėlį)
+  let treeEl = null, treeImg = null, treeMask = null, treeDone = null, treeLeft = 0, treeZ = 10;
+  function treePrepare() {
+    treeImg = new Image();
+    treeImg.src = `assets/img/eglute-${pad(TREE_DAY)}.webp`;
+    treeImg.onerror = () => { if (!treeImg.dataset.alt) { treeImg.dataset.alt = 1; treeImg.src = `eglute-${pad(TREE_DAY)}.webp`; } };
+    return true;
+  }
+  function treeOn(x, y) {                       // ar taškas (scenos koordinatės) ant eglutės šakų (ne ant vazono)
+    if (!treeMask) return false;
+    const { w, h, d } = treeMask, ix = Math.round(x - TREE.x), iy = Math.round(y - TREE.y);
+    if (ix < 0 || iy < 0 || ix >= w || iy >= h * 0.84) return false;
+    return d[(iy * w + ix) * 4 + 3] > 140;
+  }
+  function treeFreeSpot() {                     // atsitiktinė laisva vieta ant eglutės (Pagalbai ir lemputėms)
+    const placed = [...treeEl.querySelectorAll(".tball.placed")].map((b) => [parseFloat(b.style.left), parseFloat(b.style.top)]);
+    let best = null;
+    for (let i = 0; i < 400; i++) {
+      const x = TREE.x + Math.random() * treeMask.w, y = TREE.y + treeMask.h * (0.12 + Math.random() * 0.7);
+      if (!treeOn(x, y)) continue;
+      const dmin = Math.min(9999, ...placed.map(([px, py]) => Math.hypot(px - x, py - y)));
+      if (!best || dmin > best[2]) best = [x, y, dmin];
+      if (dmin > 120) break;
+    }
+    return best;
+  }
+  function treeBuild(room) {
+    treeEnd();
+    const W = Math.round(TREE.h * treeImg.naturalWidth / treeImg.naturalHeight);
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = TREE.h;
+    const g = cv.getContext("2d"); g.drawImage(treeImg, 0, 0, W, TREE.h);
+    try { treeMask = { w: W, h: TREE.h, d: g.getImageData(0, 0, W, TREE.h).data }; } catch (e) { treeMask = null; }
+    treeEl = document.createElement("div"); treeEl.id = "tree";
+    treeEl.innerHTML = `<img class="tbig" src="${treeImg.src}" style="left:${TREE.x}px;top:${TREE.y}px;height:${TREE.h}px" alt="">
+      <div class="hcount">🎄 <b>0</b> / ${TREE_N}</div>
+      <button class="hhelp">✨ Pagalba</button><button class="hend">Baigti</button>`;
+    const ball = `assets/img/daiktas-01.webp`;
+    const spots = [];                           // burbulai šonuose: kairėje 10, dešinėje 9
+    for (let i = 0; i < TREE_N; i++) {
+      const left = i < 10, k = left ? i : i - 10, col = k % 3, row = Math.floor(k / 3);
+      spots.push([(left ? 110 : 1460) + col * 150 + (Math.random() - 0.5) * 40, 210 + row * 210 + (Math.random() - 0.5) * 50]);
+    }
+    spots.forEach(([x, y]) => {
+      const b = document.createElement("div"); b.className = "tball";
+      b.innerHTML = `<img src="${ball}" alt="" onerror="if(!this.dataset.a){this.dataset.a=1;this.src='daiktas-01.webp'}">`;
+      b.style.left = x + "px"; b.style.top = y + "px"; b._hx = x; b._hy = y;
+      b.addEventListener("pointerdown", treeDown);
+      treeEl.appendChild(b);
+    });
+    treeLeft = TREE_N;
+    treeEl.querySelector(".hhelp").addEventListener("pointerdown", (ev) => { ev.stopPropagation(); ev.preventDefault(); treeHelp(); });
+    treeEl.querySelector(".hend").addEventListener("pointerdown", (ev) => { ev.stopPropagation(); ev.preventDefault(); if (treeDone) treeDone(false); });
+    room.appendChild(treeEl);
+  }
+  function treeDown(ev) {
+    const b = ev.currentTarget;
+    ev.stopPropagation(); ev.preventDefault();
+    if (b.classList.contains("placed") || !treeDone) return;
+    const sr = stage.getBoundingClientRect(), k = sr.width / W;
+    const X = (e) => (e.clientX - sr.left) / k, Y = (e) => (e.clientY - sr.top) / k;
+    const ox = X(ev) - parseFloat(b.style.left), oy = Y(ev) - parseFloat(b.style.top);
+    b.style.zIndex = ++treeZ; b.classList.add("drag"); b.classList.remove("back");
+    try { b.setPointerCapture(ev.pointerId); } catch (e) {}
+    const move = (e) => { if (e.pointerId !== ev.pointerId) return;
+      b.style.left = (X(e) - ox) + "px"; b.style.top = (Y(e) - oy) + "px"; };
+    const up = (e) => { if (e.pointerId !== ev.pointerId) return;
+      b.removeEventListener("pointermove", move); b.removeEventListener("pointerup", up); b.removeEventListener("pointercancel", up);
+      b.classList.remove("drag");
+      const x = parseFloat(b.style.left), y = parseFloat(b.style.top);
+      if (treeOn(x, y)) treeHang(b, x, y);
+      else { b.classList.add("back"); b.style.left = b._hx + "px"; b.style.top = b._hy + "px"; } };
+    b.addEventListener("pointermove", move); b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up);
+  }
+  function treeHang(b, x, y) {
+    if (b.classList.contains("placed")) return;
+    b.classList.add("placed"); b.style.left = x + "px"; b.style.top = y + "px"; b.style.zIndex = 3;
+    treeLeft--;
+    const n = TREE_N - treeLeft;
+    treeEl.querySelector(".hcount b").textContent = n;
+    huntChime(n);
+    treeSparkle(x, y, 7, 60);
+    if (treeLeft <= 0 && treeDone) setTimeout(() => treeDone && treeDone(true), 600);
+  }
+  function treeHelp() {                         // vienas burbulas pats nuskrenda ant eglutės
+    if (!treeDone || !treeMask) return;
+    const left = [...treeEl.querySelectorAll(".tball:not(.placed):not(.drag)")];
+    if (!left.length) return;
+    const b = left[Math.floor(Math.random() * left.length)], s = treeFreeSpot();
+    if (!s) return;
+    b.style.zIndex = ++treeZ; b.classList.add("back");
+    b.style.left = s[0] + "px"; b.style.top = s[1] + "px";
+    setTimeout(() => treeHang(b, s[0], s[1]), 650);
+  }
+  function treeSparkle(x, y, n, spread) {
+    for (let i = 0; i < n; i++) {
+      const sp = document.createElement("div"); sp.className = "hspark"; sp.textContent = i % 3 ? "✦" : "★";
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.5, d = spread * (0.6 + Math.random() * 0.6);
+      sp.style.left = x + "px"; sp.style.top = y + "px";
+      sp.style.setProperty("--dx", Math.cos(a) * d + "px"); sp.style.setProperty("--dy", Math.sin(a) * d + "px");
+      treeEl.appendChild(sp); setTimeout(() => sp.remove(), 900);
+    }
+  }
+  async function treePlay(room, talk, ate) {
+    if (!treeImg.complete || !treeImg.naturalWidth) await new Promise((res) => { treeImg.onload = res; setTimeout(res, 4000); });
+    if (!treeImg.naturalWidth) return;
+    treeBuild(room);
+    void treeEl.offsetWidth; treeEl.classList.add("show");
+    const all = await new Promise((res) => { treeDone = res; });
+    treeDone = null;
+    treeEl.querySelectorAll(".hhelp, .hend").forEach((b) => b.hidden = true);
+    if (all) {                                  // lemputės ir žvaigždė viršūnėje
+      for (let i = 0; i < 34; i++) {
+        let x, y, t = 0;
+        do { x = TREE.x + Math.random() * treeMask.w; y = TREE.y + treeMask.h * (0.08 + Math.random() * 0.74); } while (!treeOn(x, y) && ++t < 200);
+        const l = document.createElement("div"); l.className = "tlight";
+        l.style.left = x + "px"; l.style.top = y + "px"; l.style.animationDelay = (Math.random() * 1.6).toFixed(2) + "s";
+        treeEl.appendChild(l);
+      }
+      const st = document.createElement("img"); st.className = "tstar"; st.alt = "";
+      st.src = "assets/img/daiktas-02.webp"; st.onerror = () => { st.src = "daiktas-02.webp"; };
+      st.style.left = (TREE.x + treeMask.w / 2) + "px"; st.style.top = (TREE.y + 20) + "px";
+      treeEl.appendChild(st);
+      treeEl.classList.add("done"); sfx("varpelis");
+      for (let i = 0; i < 5; i++) setTimeout(() => treeSparkle(TREE.x + Math.random() * treeMask.w, TREE.y + 100 + Math.random() * 700, 12, 140), i * 300);
+      await sleep(3200);
+    }
+    treeEl.classList.remove("show"); await sleep(700);
+    if (all) await talk("Oho! Kokia graži eglutė! Ačiū, kad padėjote ją papuošti!", `elfas-${pad(TREE_DAY)}-papuoseme`);
+    await sleep(300);
+    await talk("Ate!", ate);
+  }
+  function treeEnd() { if (treeEl) { treeEl.remove(); treeEl = null; } treeDone = null; }
 
   /* 1 diena: abu elfai iš vieno Flow klipo. Juostos (lentelės po 10 kadrų, 12 kadrų/s):
      elfai-stovi (kol kalba, pirmyn-atgal), elfai-apsikabina (vieną kartą), elfai-moja (kol sako „Ate“).
