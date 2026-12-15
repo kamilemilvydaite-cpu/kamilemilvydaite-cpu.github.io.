@@ -729,7 +729,6 @@
     });
   }
   async function roomScene(day, base, juosta, F, doorX, doorY) {
-    if (day === GIFT_DAY) return giftScene(day, doorX, doorY);
     const room = $("room"), re = $("relf"), rc = $("rcat"), zoom = [$("bg"), world];
     room.style.backgroundImage = `url("${IMG["namelio-vidus"]}")`;
     roomVideoReady(day).then((ok) => { if (ok && day !== TREE_DAY && IMG["namelio-vidus-video"]) room.style.backgroundImage = `url("${IMG["namelio-vidus-video"]}")`; });
@@ -752,16 +751,20 @@
     const hunt = day === HUNT_DAY && huntStart(room);   // 4 diena: daiktai išdėlioti po kambarį
     const puz = day === PUZ_DAY && puzPrepare();       // 9 diena: dėlionė (paveikslėlis užkraunamas iš anksto)
     const tree = day === TREE_DAY && treePrepare();    // 16 diena: papuošk eglutę
+    const gift = day === GIFT_DAY && await giftPrepare(room);   // 18 diena: kambarys užverstas dovanomis
     room.hidden = false; void room.offsetWidth; room.classList.add("in");
     re.classList.add("out");
     await sleep(800);
     cat.classList.add("away");                  // vidus jau uždengė ekraną: išskrendant katino prie durų nebus
     $("snow").style.visibility = "hidden";
     // 3. Sniegius ateina ir užšoka ant fotelio (1 klipas baigiasi katinu ant fotelio ir sustoja)
-    if (hasVid) await playClip(v1); else await sleep(600);
+    if (gift) {                                 // Sniegius jau sėdi fotelyje: rodome 1 klipo paskutinį kadrą, be ėjimo
+      if (hasVid) { v1.muted = true; v1.currentTime = Math.max(0, (v1.duration || 8) - 0.05); await sleep(300); }
+    } else if (hasVid) await playClip(v1); else await sleep(600);
     if (hunt) huntEl.classList.add("show");     // daiktai atsiranda, kai Sniegius jau sėdi fotelyje
     // 4. Elfas pasako užduotį (1 dieną - abu elfai)
     if (pair) await pairScene(spot);
+    else if (gift) await say(re, W / 2, 150, "Labas, vaikai! Oi, kiek daug dovanų, net kambario nesimato! Padėkite mums jas išrūšiuoti: pirštuku nuneškite kiekvieną dovaną į Kalėdų senelio maišą.", `elfas-${pad(day)}`);
     else {
     const text = `${CFG.elfoLabas} ${CFG.uzduotys[day] || ""} ${CFG.elfoAte}`;
     if (juosta) elfShow(base + "kalba", "pirmyn-atgal", 2400, re);
@@ -776,6 +779,7 @@
     if (hunt) await huntPlay(talk);
     if (puz) await puzPlay(room, talk, day % 2 ? "elfas-01-ate-b" : "elfas-01-ate-m");
     if (tree) await treePlay(room, talk, day % 2 ? "elfas-01-ate-b" : "elfas-01-ate-m");
+    if (gift) await giftPlay(gift, talk, day % 2 ? "elfas-01-ate-b" : "elfas-01-ate-m");
     await sleep(600);
     // 5. Sniegius nušoka ir išeina; dar jam einant išskrendame į kaimelį
     if (hasVid) {
@@ -787,7 +791,7 @@
     room.classList.remove("in"); $("snow").style.visibility = "";
     zoom.forEach((el) => { el.style.transition = "transform 1.3s ease-out"; el.style.transform = ""; });
     await sleep(1400);
-    room.hidden = true; re.classList.remove("out"); pairEnd(); huntEnd(); puzEnd(); treeEnd();
+    room.hidden = true; re.classList.remove("out"); pairEnd(); huntEnd(); puzEnd(); treeEnd(); giftEnd();
     zoom.forEach((el) => { el.style.willChange = ""; el.style.transition = ""; });   // atskiri sluoksniai tik priartinimo metu: taupoma grafikos atmintis
     if (hasVid) { v1.pause(); v2.pause(); }
   }
@@ -797,25 +801,23 @@
   const GIFT_DAY = 18;
   let GIFT_SACK = { x: 790, y: 690, w: 339, h: 380 };
   let giftEl = null;
-  async function giftScene(day, doorX, doorY) {
-    const room = $("room"), zoom = [$("bg"), world];
+  // Dovanų sluoksnis paruošiamas prieš atsiveriant kambariui, kad kambarys iškart būtų užverstas dovanomis.
+  // Po dovanomis: įprastas kambarys (1 klipo paskutinis kadras), Sniegius ant fotelio ir elfytė prie židinio.
+  async function giftPrepare(room) {
     const dir = "assets/img/dovanos/";
     const data = await fetch(dir + "dovanos.json").then((r) => r.json()).catch(() => null);
-    const list = data && data.gifts; if (data && data.sack) GIFT_SACK = data.sack;
-    zoom.forEach((el) => { el.style.willChange = "transform"; el.style.transformOrigin = `${doorX}px ${doorY}px`; el.style.transition = "transform 1.4s ease-in"; el.style.transform = "scale(7)"; });
-    await sleep(800);
+    const list = (data && data.gifts) || []; if (data && data.sack) GIFT_SACK = data.sack;
     giftEl = document.createElement("div"); giftEl.id = "gifts";
-    giftEl.innerHTML = `<img class="gbg" src="${IMG["namelio-vidus"]}" alt="">
-      <div class="gsack"><img src="${dir}maisas.webp" alt="" onerror="this.remove()"><div class="gsack0"></div></div>
-      <div class="hcount" hidden>🎁 <b>0</b> / ${list ? list.length : 0}</div>
+    giftEl.innerHTML = `<div class="gsack"><img src="${dir}maisas.webp" alt="" onerror="this.remove()"><div class="gsack0"></div></div>
+      <div class="hcount" hidden>🎁 <b>0</b> / ${list.length}</div>
       <button class="hhelp" hidden>✨ Pagalba</button><button class="hend" hidden>Baigti</button>`;
-    const pieces = (list || []).map((p, i) => {
+    const pieces = list.map((p, i) => {
       const im = document.createElement("img"); im.className = "gift"; im.alt = ""; im.src = dir + p.f;
       im.style.left = p.x + "px"; im.style.top = p.y + "px"; im.style.width = p.w + "px"; im.style.height = p.h + "px"; im.style.zIndex = 10 + i;
       im._p = p; im._z = 10 + i;
       giftEl.appendChild(im); return im;
     });
-    // kiekvienai dovanai - permatomumo kaukė, kad pirštas paimtų tą dovaną, kuri iš tikrųjų matosi po pirštu
+    // permatomumo kaukės: pirštas paima tą dovaną, kuri iš tikrųjų matosi po pirštu
     const masks = new Map();
     const maskOf = (im) => {
       if (masks.has(im)) return masks.get(im);
@@ -836,20 +838,20 @@
     };
     const sack = giftEl.querySelector(".gsack");
     Object.assign(sack.style, { left: GIFT_SACK.x + "px", top: GIFT_SACK.y + "px", width: GIFT_SACK.w + "px", height: GIFT_SACK.h + "px" });
-    const inSack = (x, y) => x > GIFT_SACK.x - 60 && x < GIFT_SACK.x + GIFT_SACK.w + 60 && y > GIFT_SACK.y - 80 && y < GIFT_SACK.y + GIFT_SACK.h + 40;
-    let left = pieces.length, done = null, on = false, zTop = 1000;
-    const count = () => { giftEl.querySelector(".hcount b").textContent = pieces.length - left; };
+    const inSack = (x, y) => x > GIFT_SACK.x - 30 && x < GIFT_SACK.x + GIFT_SACK.w + 30 && y > GIFT_SACK.y - 60 && y < GIFT_SACK.y + GIFT_SACK.h;
+    const G = { left: pieces.length, done: null, on: false };
+    let zTop = 1000;
     const intoSack = (im) => {
-      im._done = true; left--; count();
+      im._done = true; G.left--; giftEl.querySelector(".hcount b").textContent = pieces.length - G.left;
       im.classList.add("fly");
-      const tx = GIFT_SACK.x + GIFT_SACK.w / 2 - im._p.w / 2, ty = GIFT_SACK.y + 60 - im._p.h / 2;
+      const tx = GIFT_SACK.x + GIFT_SACK.w / 2 - im._p.w / 2, ty = GIFT_SACK.y + GIFT_SACK.h * 0.2 - im._p.h / 2;
       im.style.left = tx + "px"; im.style.top = ty + "px"; im.style.transform = "scale(.15)"; im.style.opacity = "0";
-      huntChime(pieces.length - left);
+      huntChime(pieces.length - G.left);
       setTimeout(() => { sack.classList.remove("bump"); void sack.offsetWidth; sack.classList.add("bump"); im.remove(); }, 550);
-      if (left <= 0 && done) setTimeout(() => done && done(true), 800);
+      if (G.left <= 0 && G.done) setTimeout(() => G.done && G.done(true), 800);
     };
     giftEl.addEventListener("pointerdown", (ev) => {
-      if (!on) return;
+      if (!G.on) return;
       const sr = stage.getBoundingClientRect(), k = sr.width / W;
       const X = (e) => (e.clientX - sr.left) / k, Y = (e) => (e.clientY - sr.top) / k;
       const im = hit(X(ev), Y(ev)); if (!im) return;
@@ -867,34 +869,29 @@
       window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
     });
     giftEl.querySelector(".hhelp").addEventListener("pointerdown", (ev) => { ev.stopPropagation(); ev.preventDefault();
-      if (!on) return; const top = pieces.filter((im) => !im._done && !im._drag).sort((a, b) => b._z - a._z)[0]; if (top) intoSack(top); });
-    giftEl.querySelector(".hend").addEventListener("pointerdown", (ev) => { ev.stopPropagation(); ev.preventDefault(); if (done) done(false); });
-    room.style.backgroundImage = "none";
+      if (!G.on) return; const top = pieces.filter((im) => !im._done && !im._drag).sort((a, b) => b._z - a._z)[0]; if (top) intoSack(top); });
+    giftEl.querySelector(".hend").addEventListener("pointerdown", (ev) => { ev.stopPropagation(); ev.preventDefault(); if (G.done) G.done(false); });
     room.appendChild(giftEl);
-    room.hidden = false; void room.offsetWidth; room.classList.add("in");
-    await sleep(800);
-    cat.classList.add("away"); $("snow").style.visibility = "hidden";
-    const voice = (text, file) => say(giftEl, W / 2, 140, text, file);
-    await voice("Labas, vaikai! Oi, kiek daug dovanų, net kambario nesimato! Padėkite mums jas išrūšiuoti: pirštuku nuneškite kiekvieną dovaną į Kalėdų senelio maišą.", `elfas-${pad(day)}`);
+    return G;
+  }
+  async function giftPlay(G, talk, ate) {
     giftEl.querySelectorAll(".hcount, .hhelp, .hend").forEach((b) => b.hidden = false);
-    on = true;
-    const all = await new Promise((res) => { done = res; if (left <= 0) res(true); });
-    done = null; on = false;
-    giftEl.querySelectorAll(".hhelp, .hend").forEach((b) => b.hidden = true);
+    G.on = true;
+    const all = await new Promise((res) => { G.done = res; if (G.left <= 0) res(true); });
+    G.done = null; G.on = false;
+    giftEl.querySelectorAll(".hhelp, .hend, .hcount").forEach((b) => b.hidden = true);
     if (all) {
       sfx("varpelis");
-      for (let i = 0; i < 6; i++) setTimeout(() => huntSparkleAt(giftEl, 300 + Math.random() * 1300, 150 + Math.random() * 700), i * 250);
-      await voice("Ačiū, vaikai! Visos dovanos jau maiše, Kalėdų senelis bus labai patenkintas!", `elfas-${pad(day)}-sudejote`);
+      for (let i = 0; i < 6; i++) setTimeout(() => huntSparkleAt(giftEl, 300 + Math.random() * 1300, 150 + Math.random() * 600), i * 250);
+      await sleep(600);
     }
+    giftEl.querySelectorAll(".gift").forEach((g) => g.classList.add("gone"));   // „Baigti“: likusios dovanos išnyksta
+    giftEl.classList.add("fade");
+    if (all) await talk("Ačiū, vaikai! Visos dovanos jau maiše, Kalėdų senelis bus labai patenkintas!", `elfas-${pad(GIFT_DAY)}-sudejote`);
     await sleep(300);
-    await voice("Ate!", day % 2 ? "elfas-01-ate-b" : "elfas-01-ate-m");
-    await sleep(500);
-    room.classList.remove("in"); $("snow").style.visibility = "";
-    zoom.forEach((el) => { el.style.transition = "transform 1.3s ease-out"; el.style.transform = ""; });
-    await sleep(1400);
-    room.hidden = true; giftEl.remove(); giftEl = null; room.style.backgroundImage = `url("${IMG["namelio-vidus"]}")`;
-    zoom.forEach((el) => { el.style.willChange = ""; el.style.transition = ""; });
+    await talk("Ate!", ate);
   }
+  function giftEnd() { if (giftEl) { giftEl.remove(); giftEl = null; } }
   function huntSparkleAt(parent, x, y, n = 12, spread = 140) {
     for (let i = 0; i < n; i++) {
       const sp = document.createElement("div"); sp.className = "hspark"; sp.textContent = i % 3 ? "✦" : "★";

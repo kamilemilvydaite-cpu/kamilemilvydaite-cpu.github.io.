@@ -372,7 +372,8 @@ html, body {
 #kz16.on { opacity: 1; }
 
 /* 18 dienos žaidimas „Sudėkime dovanas į maišą“ */
-#gifts { position: absolute; inset: 0; z-index: 7; background: #2a1a0e; touch-action: none; }
+#gifts { position: absolute; inset: 0; z-index: 7; touch-action: none; }
+#gifts .gift.gone { transition: opacity .6s; opacity: 0; }
 #gifts .gbg { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
 #gifts .gift { position: absolute; pointer-events: none; transform-origin: 50% 50%; filter: drop-shadow(0 4px 5px rgba(40,20,10,.35)); }
 #gifts .gift.drag { transform: scale(1.06); filter: drop-shadow(0 8px 10px rgba(0,0,0,.45)); }
