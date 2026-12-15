@@ -729,6 +729,7 @@
     });
   }
   async function roomScene(day, base, juosta, F, doorX, doorY) {
+    if (day === GIFT_DAY) return giftScene(day, doorX, doorY);
     const room = $("room"), re = $("relf"), rc = $("rcat"), zoom = [$("bg"), world];
     room.style.backgroundImage = `url("${IMG["namelio-vidus"]}")`;
     roomVideoReady(day).then((ok) => { if (ok && day !== TREE_DAY && IMG["namelio-vidus-video"]) room.style.backgroundImage = `url("${IMG["namelio-vidus-video"]}")`; });
@@ -790,6 +791,119 @@
     zoom.forEach((el) => { el.style.willChange = ""; el.style.transition = ""; });   // atskiri sluoksniai tik priartinimo metu: taupoma grafikos atmintis
     if (hasVid) { v1.pause(); v2.pause(); }
   }
+  /* 18 diena: „Sudėkime dovanas į maišą“. Kambarys užverstas dovanomis (Gemini sluoksniai, iškirpti į 55 dovanas:
+     assets/img/dovanos/d01..d55.webp, vietos dovanos.json, tuščias kambarys kambarys.webp). Katinas ir elfas nesirodo,
+     girdisi tik elfytės balsas. Vaikai tempia dovanas į maišą; po dovana atsiveria kambarys. */
+  const GIFT_DAY = 18;
+  const GIFT_SACK = { x: 1695, y: 600, w: 215, h: 300 };   // maišo vieta (dešinėje paraštėje)
+  let giftEl = null;
+  async function giftScene(day, doorX, doorY) {
+    const room = $("room"), zoom = [$("bg"), world];
+    const dir = "assets/img/dovanos/";
+    const list = await fetch(dir + "dovanos.json").then((r) => r.json()).catch(() => null);
+    zoom.forEach((el) => { el.style.willChange = "transform"; el.style.transformOrigin = `${doorX}px ${doorY}px`; el.style.transition = "transform 1.4s ease-in"; el.style.transform = "scale(7)"; });
+    await sleep(800);
+    giftEl = document.createElement("div"); giftEl.id = "gifts";
+    giftEl.innerHTML = `<img class="gbg" src="${dir}kambarys.webp" alt="">
+      <div class="gsack"><img src="${dir}maisas.webp" alt="" onerror="this.remove()"><div class="gsack0"></div></div>
+      <div class="hcount" hidden>🎁 <b>0</b> / ${list ? list.length : 0}</div>
+      <button class="hhelp" hidden>✨ Pagalba</button><button class="hend" hidden>Baigti</button>`;
+    const pieces = (list || []).map((p, i) => {
+      const im = document.createElement("img"); im.className = "gift"; im.alt = ""; im.src = dir + p.f;
+      im.style.left = p.x + "px"; im.style.top = p.y + "px"; im.style.width = p.w + "px"; im.style.height = p.h + "px"; im.style.zIndex = 10 + i;
+      im._p = p; im._z = 10 + i;
+      giftEl.appendChild(im); return im;
+    });
+    // kiekvienai dovanai - permatomumo kaukė, kad pirštas paimtų tą dovaną, kuri iš tikrųjų matosi po pirštu
+    const masks = new Map();
+    const maskOf = (im) => {
+      if (masks.has(im)) return masks.get(im);
+      if (!im.complete || !im.naturalWidth) return null;
+      const q = 4, w = Math.ceil(im._p.w / q), h = Math.ceil(im._p.h / q), c = document.createElement("canvas");
+      c.width = w; c.height = h; const g = c.getContext("2d"); g.drawImage(im, 0, 0, w, h);
+      let d = null; try { d = { w, h, q, a: g.getImageData(0, 0, w, h).data }; } catch (e) {}
+      masks.set(im, d); return d;
+    };
+    const hit = (x, y) => {
+      const cand = pieces.filter((im) => !im._done && !im._drag).sort((a, b) => b._z - a._z);
+      for (const im of cand) {
+        const p = im._p; if (x < p.x || y < p.y || x >= p.x + p.w || y >= p.y + p.h) continue;
+        const m = maskOf(im); if (!m) return im;
+        if (m.a[((Math.floor((y - p.y) / m.q)) * m.w + Math.floor((x - p.x) / m.q)) * 4 + 3] > 60) return im;
+      }
+      return null;
+    };
+    const sack = giftEl.querySelector(".gsack");
+    Object.assign(sack.style, { left: GIFT_SACK.x + "px", top: GIFT_SACK.y + "px", width: GIFT_SACK.w + "px", height: GIFT_SACK.h + "px" });
+    const inSack = (x, y) => x > GIFT_SACK.x - 70 && x < GIFT_SACK.x + GIFT_SACK.w + 40 && y > GIFT_SACK.y - 90 && y < GIFT_SACK.y + GIFT_SACK.h + 40;
+    let left = pieces.length, done = null, on = false, zTop = 1000;
+    const count = () => { giftEl.querySelector(".hcount b").textContent = pieces.length - left; };
+    const intoSack = (im) => {
+      im._done = true; left--; count();
+      im.classList.add("fly");
+      const tx = GIFT_SACK.x + GIFT_SACK.w / 2 - im._p.w / 2, ty = GIFT_SACK.y + 30 - im._p.h / 2;
+      im.style.left = tx + "px"; im.style.top = ty + "px"; im.style.transform = "scale(.15)"; im.style.opacity = "0";
+      huntChime(pieces.length - left);
+      setTimeout(() => { sack.classList.remove("bump"); void sack.offsetWidth; sack.classList.add("bump"); im.remove(); }, 550);
+      if (left <= 0 && done) setTimeout(() => done && done(true), 800);
+    };
+    giftEl.addEventListener("pointerdown", (ev) => {
+      if (!on) return;
+      const sr = stage.getBoundingClientRect(), k = sr.width / W;
+      const X = (e) => (e.clientX - sr.left) / k, Y = (e) => (e.clientY - sr.top) / k;
+      const im = hit(X(ev), Y(ev)); if (!im) return;
+      ev.stopPropagation(); ev.preventDefault();
+      const ox = X(ev) - parseFloat(im.style.left), oy = Y(ev) - parseFloat(im.style.top);
+      im._drag = true; im.style.zIndex = ++zTop; im.classList.add("drag"); im.classList.remove("back");
+      const move = (e) => { if (e.pointerId !== ev.pointerId) return;
+        im.style.left = (X(e) - ox) + "px"; im.style.top = (Y(e) - oy) + "px"; };
+      const up = (e) => { if (e.pointerId !== ev.pointerId) return;
+        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+        im._drag = false; im.classList.remove("drag");
+        if (inSack(X(e), Y(e))) intoSack(im);
+        else { im.classList.add("back"); im.style.left = im._p.x + "px"; im.style.top = im._p.y + "px"; im.style.zIndex = im._z; }
+      };
+      window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+    });
+    giftEl.querySelector(".hhelp").addEventListener("pointerdown", (ev) => { ev.stopPropagation(); ev.preventDefault();
+      if (!on) return; const top = pieces.filter((im) => !im._done && !im._drag).sort((a, b) => b._z - a._z)[0]; if (top) intoSack(top); });
+    giftEl.querySelector(".hend").addEventListener("pointerdown", (ev) => { ev.stopPropagation(); ev.preventDefault(); if (done) done(false); });
+    room.style.backgroundImage = "none";
+    room.appendChild(giftEl);
+    room.hidden = false; void room.offsetWidth; room.classList.add("in");
+    await sleep(800);
+    cat.classList.add("away"); $("snow").style.visibility = "hidden";
+    const voice = (text, file) => say(giftEl, W / 2, 140, text, file);
+    await voice("Labas, vaikai! Oi, kiek daug dovanų, net kambario nesimato! Padėkite mums jas išrūšiuoti: pirštuku nuneškite kiekvieną dovaną į Kalėdų senelio maišą.", `elfas-${pad(day)}`);
+    giftEl.querySelectorAll(".hcount, .hhelp, .hend").forEach((b) => b.hidden = false);
+    on = true;
+    const all = await new Promise((res) => { done = res; if (left <= 0) res(true); });
+    done = null; on = false;
+    giftEl.querySelectorAll(".hhelp, .hend").forEach((b) => b.hidden = true);
+    if (all) {
+      sfx("varpelis");
+      for (let i = 0; i < 6; i++) setTimeout(() => huntSparkleAt(giftEl, 300 + Math.random() * 1300, 150 + Math.random() * 700), i * 250);
+      await voice("Ačiū, vaikai! Visos dovanos jau maiše, Kalėdų senelis bus labai patenkintas!", `elfas-${pad(day)}-sudejote`);
+    }
+    await sleep(300);
+    await voice("Ate!", day % 2 ? "elfas-01-ate-b" : "elfas-01-ate-m");
+    await sleep(500);
+    room.classList.remove("in"); $("snow").style.visibility = "";
+    zoom.forEach((el) => { el.style.transition = "transform 1.3s ease-out"; el.style.transform = ""; });
+    await sleep(1400);
+    room.hidden = true; giftEl.remove(); giftEl = null; room.style.backgroundImage = `url("${IMG["namelio-vidus"]}")`;
+    zoom.forEach((el) => { el.style.willChange = ""; el.style.transition = ""; });
+  }
+  function huntSparkleAt(parent, x, y, n = 12, spread = 140) {
+    for (let i = 0; i < n; i++) {
+      const sp = document.createElement("div"); sp.className = "hspark"; sp.textContent = i % 3 ? "✦" : "★";
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.5, d = spread * (0.6 + Math.random() * 0.6);
+      sp.style.left = x + "px"; sp.style.top = y + "px";
+      sp.style.setProperty("--dx", Math.cos(a) * d + "px"); sp.style.setProperty("--dy", Math.sin(a) * d + "px");
+      parent.appendChild(sp); setTimeout(() => sp.remove(), 900);
+    }
+  }
+
   /* 4 diena: žaidimas „Surask daiktą“. 19 daiktų (assets/img/daiktas-01..19.webp) išdėlioti po kambarį.
      Vieta x, y (daikto centras scenos taškais), h - aukštis, r - pasukimas laipsniais.
      Palietus daiktas suskamba, sužiba ir dingsta. Radus visus - pagyrimas. Mygtukas „Baigti“ - jei reikia baigti anksčiau. */
