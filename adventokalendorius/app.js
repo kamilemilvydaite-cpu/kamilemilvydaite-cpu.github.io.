@@ -791,20 +791,21 @@
     zoom.forEach((el) => { el.style.willChange = ""; el.style.transition = ""; });   // atskiri sluoksniai tik priartinimo metu: taupoma grafikos atmintis
     if (hasVid) { v1.pause(); v2.pause(); }
   }
-  /* 18 diena: „Sudėkime dovanas į maišą“. Kambarys užverstas dovanomis (Gemini sluoksniai, iškirpti į 55 dovanas:
-     assets/img/dovanos/d01..d55.webp, vietos dovanos.json, tuščias kambarys kambarys.webp). Katinas ir elfas nesirodo,
-     girdisi tik elfytės balsas. Vaikai tempia dovanas į maišą; po dovana atsiveria kambarys. */
+  /* 18 diena: „Sudėkime dovanas į maišą“. Kambarys užverstas 19 dovanų (assets/img/dovanos/g01..g19.webp,
+     vietos ir maišo vieta dovanos.json), apačioje viduryje Kalėdų senelio maišas (maisas.webp). Katinas ir elfas
+     nesirodo, girdisi tik elfytės balsas. Vaikai tempia dovanas žemyn į maišą; po dovanomis atsiveria kambarys. */
   const GIFT_DAY = 18;
-  const GIFT_SACK = { x: 1695, y: 600, w: 215, h: 300 };   // maišo vieta (dešinėje paraštėje)
+  let GIFT_SACK = { x: 790, y: 690, w: 339, h: 380 };
   let giftEl = null;
   async function giftScene(day, doorX, doorY) {
     const room = $("room"), zoom = [$("bg"), world];
     const dir = "assets/img/dovanos/";
-    const list = await fetch(dir + "dovanos.json").then((r) => r.json()).catch(() => null);
+    const data = await fetch(dir + "dovanos.json").then((r) => r.json()).catch(() => null);
+    const list = data && data.gifts; if (data && data.sack) GIFT_SACK = data.sack;
     zoom.forEach((el) => { el.style.willChange = "transform"; el.style.transformOrigin = `${doorX}px ${doorY}px`; el.style.transition = "transform 1.4s ease-in"; el.style.transform = "scale(7)"; });
     await sleep(800);
     giftEl = document.createElement("div"); giftEl.id = "gifts";
-    giftEl.innerHTML = `<img class="gbg" src="${dir}kambarys.webp" alt="">
+    giftEl.innerHTML = `<img class="gbg" src="${IMG["namelio-vidus"]}" alt="">
       <div class="gsack"><img src="${dir}maisas.webp" alt="" onerror="this.remove()"><div class="gsack0"></div></div>
       <div class="hcount" hidden>🎁 <b>0</b> / ${list ? list.length : 0}</div>
       <button class="hhelp" hidden>✨ Pagalba</button><button class="hend" hidden>Baigti</button>`;
@@ -835,13 +836,13 @@
     };
     const sack = giftEl.querySelector(".gsack");
     Object.assign(sack.style, { left: GIFT_SACK.x + "px", top: GIFT_SACK.y + "px", width: GIFT_SACK.w + "px", height: GIFT_SACK.h + "px" });
-    const inSack = (x, y) => x > GIFT_SACK.x - 70 && x < GIFT_SACK.x + GIFT_SACK.w + 40 && y > GIFT_SACK.y - 90 && y < GIFT_SACK.y + GIFT_SACK.h + 40;
+    const inSack = (x, y) => x > GIFT_SACK.x - 60 && x < GIFT_SACK.x + GIFT_SACK.w + 60 && y > GIFT_SACK.y - 80 && y < GIFT_SACK.y + GIFT_SACK.h + 40;
     let left = pieces.length, done = null, on = false, zTop = 1000;
     const count = () => { giftEl.querySelector(".hcount b").textContent = pieces.length - left; };
     const intoSack = (im) => {
       im._done = true; left--; count();
       im.classList.add("fly");
-      const tx = GIFT_SACK.x + GIFT_SACK.w / 2 - im._p.w / 2, ty = GIFT_SACK.y + 30 - im._p.h / 2;
+      const tx = GIFT_SACK.x + GIFT_SACK.w / 2 - im._p.w / 2, ty = GIFT_SACK.y + 60 - im._p.h / 2;
       im.style.left = tx + "px"; im.style.top = ty + "px"; im.style.transform = "scale(.15)"; im.style.opacity = "0";
       huntChime(pieces.length - left);
       setTimeout(() => { sack.classList.remove("bump"); void sack.offsetWidth; sack.classList.add("bump"); im.remove(); }, 550);
