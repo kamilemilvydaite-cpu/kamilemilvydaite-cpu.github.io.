@@ -575,6 +575,7 @@
   let opened = [];
   try { opened = JSON.parse(localStorage.getItem("adventas-atidaryta") || "[]"); } catch (e) {}
   function saveOpened() { try { localStorage.setItem("adventas-atidaryta", JSON.stringify(opened)); } catch (e) {} }
+  let santaSeen = false;   // naktis tik iškart po Senelio filmuko; perkrovus puslapį vėl diena ir Sniegius aikštėje
   function refresh() {
     const t = today();
     for (let d = 1; d <= 24; d++) {
@@ -582,7 +583,7 @@
       houses[d].classList.toggle("today", d === t && !opened.includes(d));
     }
     filmLantern.classList.toggle("off", t < CFG.filmasNuoDienos);
-    const night = t === SANTA_DAY && opened.includes(SANTA_DAY);   // po Senelio aplankymo: sutemę, Sniegius liko trobelėje
+    const night = t === SANTA_DAY && santaSeen;   // po Senelio aplankymo: sutemę, Sniegius liko trobelėje
     document.body.classList.toggle("night", night);
     cat.style.visibility = night ? "hidden" : "";
     $("tday").textContent = t;
@@ -828,7 +829,7 @@
       v.muted = false; v.play().catch(() => { v.muted = true; v.play().catch(fin); });
     });
     await sleep(400);
-    document.body.classList.add("night");        // miestelis jau sutemęs
+    santaSeen = true; document.body.classList.add("night");        // miestelis jau sutemęs
     room.classList.remove("in"); $("snow").style.visibility = "";
     zoom.forEach((el) => { el.style.transition = "transform 1.3s ease-out"; el.style.transform = ""; });
     await sleep(1400);
