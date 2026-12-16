@@ -403,3 +403,7 @@ html, body {
 #night { position: absolute; inset: 0; z-index: 4900; pointer-events: none; opacity: 0; transition: opacity 3s;
   background: linear-gradient(rgba(6, 12, 38, .66), rgba(10, 18, 45, .5)); }
 body.night #night { opacity: 1; }
+/* sutemę ir plačiuose šonuose (tas pats tamsus sluoksnis kaip #night) */
+#ext::before { content: ""; position: absolute; inset: 0; z-index: 1; opacity: 0; transition: opacity 3s;
+  background: linear-gradient(rgba(6, 12, 38, .66), rgba(10, 18, 45, .5)); }
+body.night #ext::before { opacity: 1; }
