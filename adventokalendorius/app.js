@@ -582,6 +582,9 @@
       houses[d].classList.toggle("today", d === t && !opened.includes(d));
     }
     filmLantern.classList.toggle("off", t < CFG.filmasNuoDienos);
+    const night = t === SANTA_DAY && opened.includes(SANTA_DAY);   // po Senelio aplankymo: sutemę, Sniegius liko trobelėje
+    document.body.classList.toggle("night", night);
+    cat.style.visibility = night ? "hidden" : "";
     $("tday").textContent = t;
   }
 
@@ -655,6 +658,15 @@
 
     sfx("durys"); h.classList.add("open");
     await sleep(1500);                           // durys atsidaro lėtai
+    if (day === SANTA_DAY) {                     // 23 diena: Kalėdų senelis; Sniegius lieka trobelėje, miestelis sutemsta
+      document.body.classList.add("inroom");
+      await santaScene(doorX, doorY);
+      document.body.classList.remove("inroom");
+      h.classList.remove("open");
+      if (!opened.includes(day)) { opened.push(day); saveOpened(); }
+      lightOnly(day); catAt = 0; cat.classList.remove("waiting"); refresh();
+      busy = false; return;
+    }
     if (IMG["namelio-vidus"]) {                  // įeiname į namelį: užduotį elfas pasako viduje
       document.body.classList.add("inroom");    // šoniniai atspindžiai nesididina kartu su scena, todėl jų tuo metu nerodome
       await roomScene(day, base, juosta, F, doorX, doorY);
@@ -795,6 +807,35 @@
     zoom.forEach((el) => { el.style.willChange = ""; el.style.transition = ""; });   // atskiri sluoksniai tik priartinimo metu: taupoma grafikos atmintis
     if (hasVid) { v1.pause(); v2.pause(); }
   }
+  /* 23 diena: Kalėdų senelis. Vienas sumontuotas filmukas video/senelis-23.mp4 (Flow klipai + ElevenLabs balsai):
+     Sniegius užšoka Seneliui ant kelių, Senelis pagiria vaikus, elfai ir Sniegius atsisveikina.
+     Sniegius lieka trobelėje, o išėjus miestelis jau sutemęs. */
+  const SANTA_DAY = 23;
+  async function santaScene(doorX, doorY) {
+    const room = $("room"), zoom = [$("bg"), world];
+    const v = document.createElement("video"); v.id = "santa"; v.playsInline = true; v.preload = "auto";
+    v.onerror = () => { if (!v.dataset.alt) { v.dataset.alt = 1; v.src = "senelis-23.mp4"; } };
+    v.src = "video/senelis-23.mp4";
+    zoom.forEach((el) => { el.style.willChange = "transform"; el.style.transformOrigin = `${doorX}px ${doorY}px`; el.style.transition = "transform 1.4s ease-in"; el.style.transform = "scale(7)"; });
+    await sleep(800);
+    room.appendChild(v);
+    room.hidden = false; void room.offsetWidth; room.classList.add("in");
+    await sleep(800);
+    cat.classList.add("away"); $("snow").style.visibility = "hidden";
+    await new Promise((res) => {
+      let done = false; const fin = () => { if (!done) { done = true; res(); } };
+      v.onended = fin; setTimeout(fin, 40000);
+      v.muted = false; v.play().catch(() => { v.muted = true; v.play().catch(fin); });
+    });
+    await sleep(400);
+    document.body.classList.add("night");        // miestelis jau sutemęs
+    room.classList.remove("in"); $("snow").style.visibility = "";
+    zoom.forEach((el) => { el.style.transition = "transform 1.3s ease-out"; el.style.transform = ""; });
+    await sleep(1400);
+    room.hidden = true; v.remove();
+    zoom.forEach((el) => { el.style.willChange = ""; el.style.transition = ""; });
+  }
+
   /* 18 diena: „Sudėkime dovanas į maišą“. Kambarys užverstas 19 dovanų (assets/img/dovanos/g01..g19.webp,
      vietos ir maišo vieta dovanos.json), apačioje viduryje Kalėdų senelio maišas (maisas.webp). Katinas ir elfas
      nesirodo, girdisi tik elfytės balsas. Vaikai tempia dovanas žemyn į maišą; po dovanomis atsiveria kambarys. */
