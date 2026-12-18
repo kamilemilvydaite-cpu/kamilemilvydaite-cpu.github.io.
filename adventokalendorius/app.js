@@ -101,17 +101,22 @@
 
   /* ---------- Paveikslėlių įkėlimas: tikras failas arba laikinas piešinys ---------- */
   const IMG = {}, IMGSIZE = {};
+  const RETRY = new Set(["fonas", "namelio-vidus", "namelio-vidus-video"]);   // būtini failai: jei neįsikėlė, bandome dar
   function load(name, fallback) {
     return new Promise((res) => {
       // Ieško aplanke assets/img, o jei nėra, šalia index.html (kai failai įkelti be aplankų)
       const urls = [`assets/img/${name}.webp`, `${name.split("/").pop()}.webp`];
-      (function next(i) {
-        if (i >= urls.length) { IMG[name] = fallback; return res(); }
+      // Lentoje internetas kartais trūkinėja: jei nepavyko, bandome dar 2 kartus po pauzės
+      (function next(i, round) {
+        if (i >= urls.length) {
+          if (round < 2 && RETRY.has(name)) return setTimeout(() => next(0, round + 1), 1500);
+          IMG[name] = fallback; return res();
+        }
         const im = new Image();
         im.onload = () => { IMG[name] = urls[i]; IMGSIZE[name] = [im.naturalWidth, im.naturalHeight]; res(); };
-        im.onerror = () => next(i + 1);
-        im.src = urls[i];
-      })(0);
+        im.onerror = () => next(i + 1, round);
+        im.src = round ? `${urls[i]}?r=${round}` : urls[i];
+      })(0, 0);
     });
   }
   // Katino dalys eisenai: [failas, kairė, viršus, plotis (1100x935 drobėje), sukimosi taškas x%, y%, klasė]
@@ -668,6 +673,7 @@
       lightOnly(day); catAt = 0; cat.classList.remove("waiting"); refresh();
       busy = false; return;
     }
+    if (!IMG["namelio-vidus"]) await load("namelio-vidus", "assets/img/namelio-vidus.webp");   // jei paleidžiant neįsikėlė, bandome dar kartą; kambarys rodomas visada
     if (IMG["namelio-vidus"]) {                  // įeiname į namelį: užduotį elfas pasako viduje
       document.body.classList.add("inroom");    // šoniniai atspindžiai nesididina kartu su scena, todėl jų tuo metu nerodome
       await roomScene(day, base, juosta, F, doorX, doorY);
@@ -847,7 +853,11 @@
   // Po dovanomis: įprastas kambarys (1 klipo paskutinis kadras), Sniegius ant fotelio ir elfytė prie židinio.
   async function giftPrepare(room) {
     const dir = "assets/img/dovanos/";
-    const data = await fetch(dir + "dovanos.json").then((r) => r.json()).catch(() => null);
+    let data = null;
+    for (let k = 0; k < 3 && !data; k++) {      // lentoje internetas kartais trūkinėja
+      if (k) await sleep(1500);
+      data = await fetch(dir + "dovanos.json" + (k ? "?r=" + k : "")).then((r) => r.json()).catch(() => null);
+    }
     const list = (data && data.gifts) || []; if (data && data.sack) GIFT_SACK = data.sack;
     giftEl = document.createElement("div"); giftEl.id = "gifts";
     giftEl.innerHTML = `<div class="gsack"><img src="${dir}maisas.webp" alt="" onerror="this.remove()"><div class="gsack0"></div></div>
